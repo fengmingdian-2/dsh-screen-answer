@@ -42,7 +42,7 @@ The plugin reads `$DSH_HOME/screen-answer/config.json` (usually
   "sessionId": "session-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
   "promptText": "截图并回答该屏幕问题",
   "hotkey": "Ctrl+Alt+S",
-  "bossKey": "Ctrl+Alt+H",
+  "bossKey": "Ctrl+Alt+E",
   "appearance": "ball",
   "titlePattern": "在线考试|在线练习|答题"
 }
@@ -53,7 +53,7 @@ The plugin reads `$DSH_HOME/screen-answer/config.json` (usually
 | `sessionId` | Target DSH Session id. Required. The session id is shown in the session URL / session log file name. |
 | `promptText` | Text submitted together with the screenshot. |
 | `hotkey` | Screenshot hotkey, e.g. `Ctrl+Alt+S`, `Ctrl+Alt+D`, `F9`. |
-| `bossKey` | Boss key: instantly hide/show the control, default `Ctrl+Alt+H`. |
+| `bossKey` | Boss key: instantly hide/show the control, default `Ctrl+Alt+E`. |
 | `appearance` | `ball` (compact floating ball, no title bar) or `panel` (full control). |
 | `titlePattern` | .NET regex matched against visible window titles; the first match is captured. If nothing matches, the leftmost non-DSH Edge window is used. |
 

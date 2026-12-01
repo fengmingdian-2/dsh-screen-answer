@@ -432,6 +432,25 @@ function Update-Hotkey([string]$kind) {
   Write-RoundLog "hotkey $kind -> $input"
 }
 
+function Set-BossHotkeyPreset([string]$text) {
+  $mods = [uint32]0; $vk = [uint32]0
+  [ScreenAnswer.NoActivateForm]::ParseHotkey($text, [ref]$mods, [ref]$vk)
+  if ($vk -eq 0) { return }
+  $oldBossMods = $script:BossMods; $oldBossVk = $script:BossVk
+  $script:BossMods = $mods; $script:BossVk = $vk
+  $ok = $form.ApplyHotkeys($script:ShotMods, $script:ShotVk, $script:BossMods, $script:BossVk)
+  if (-not $ok) {
+    $script:BossMods = $oldBossMods; $script:BossVk = $oldBossVk
+    [void]$form.ApplyHotkeys($script:ShotMods, $script:ShotVk, $script:BossMods, $script:BossVk)
+    [System.Windows.Forms.MessageBox]::Show("热键被占用或注册失败：$text", '修改老板键', 'OK', 'Warning') | Out-Null
+    return
+  }
+  $script:Settings.bossHotkey = $text.ToUpperInvariant()
+  Save-Settings
+  Set-StateText "截图热键 $($script:Settings.screenshotHotkey) · 老板键 $($script:Settings.bossHotkey)"
+  Write-RoundLog "hotkey boss -> $text"
+}
+
 function Get-RecentSessions {
   if (-not $script:SessionsUrl) { return @() }
   $req = [System.Net.HttpWebRequest]::Create($script:SessionsUrl)
@@ -609,6 +628,13 @@ $itemShot = New-Object System.Windows.Forms.ToolStripMenuItem '修改截图热�
 $itemShot.Add_Click({ Update-Hotkey 'shot' })
 $itemBoss = New-Object System.Windows.Forms.ToolStripMenuItem '修改老板键…'
 $itemBoss.Add_Click({ Update-Hotkey 'boss' })
+$bossMenu = New-Object System.Windows.Forms.ToolStripMenuItem '老板键'
+foreach ($k in @('Q','W','E','R','A','S','D','F','Z','X','C','V')) {
+  $it = New-Object System.Windows.Forms.ToolStripMenuItem ("Ctrl+Alt+$k")
+  $it.Tag = $k
+  $it.Add_Click({ param($s, $e) Set-BossHotkeyPreset ('Ctrl+Alt+' + [string]$s.Tag) })
+  [void]$bossMenu.DropDownItems.Add($it)
+}
 $itemTarget = New-Object System.Windows.Forms.ToolStripMenuItem '选择目标会话…'
 $itemTarget.Add_Click({ Select-TargetSession })
 $itemPrompt = New-Object System.Windows.Forms.ToolStripMenuItem '修改提示语…'
@@ -626,7 +652,7 @@ $itemSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置�
 $itemSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
 $itemQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
 $itemQuit.Add_Click({ $form.Close() })
-foreach ($i in @($itemCloseMenu, $itemAppearance, $itemOpacity, $itemCaptureWin, $itemShot, $itemBoss, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
+foreach ($i in @($itemCloseMenu, $itemAppearance, $itemOpacity, $itemCaptureWin, $itemShot, $itemBoss, $bossMenu, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
 [void]$script:Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$script:Menu.Items.Add($itemQuit)
 

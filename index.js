@@ -48,7 +48,7 @@ const DEFAULTS = {
   /** Global hotkey registered by the helper. */
   hotkey: 'Ctrl+Alt+S',
   /** Global boss key: hide/show the floating control. */
-  bossKey: 'Ctrl+Alt+H',
+  bossKey: 'Ctrl+Alt+E',
   /** Initial control shape: compact floating ball or the full panel. */
   appearance: 'ball',
   /** Window-title regex of the window to capture. */

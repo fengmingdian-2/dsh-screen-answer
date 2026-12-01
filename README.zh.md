@@ -11,7 +11,7 @@ English: [README.md](README.md)
 
 - **两种外观**：无标签的悬浮圆球（默认，56×56），或完整面板；右键菜单一键切换。
 - **可改热键**：截图热键、老板键都能在控件右键菜单里改，立即生效，不用重启 DSH。
-- **老板键**：按一下控件瞬间隐藏，再按一下出现（默认 `Ctrl+Alt+H`）。
+- **老板键**：按一下控件瞬间隐藏，再按一下出现（默认 `Ctrl+Alt+E`）。
 - **不抢焦点**：窗口带 `WS_EX_NOACTIVATE`，显示/点击/热键都不会改变前台窗口。
 - **遮挡也能截**：`PrintWindow(PW_RENDERFULLCONTENT)` 截图，别的窗口盖住目标窗口也截得到；不移动鼠标。
 - **一轮一消息**：每次触发 = 一条真实用户消息（`session/prompt`，`queue` 模式）；会话忙时自动排队，不打断当前回合。
@@ -60,7 +60,7 @@ dsh plugin --profile web add "link:E:\path\to\dsh-screen-answer"
   "sessionId": "session-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
   "promptText": "截图并回答该屏幕问题",
   "hotkey": "Ctrl+Alt+S",
-  "bossKey": "Ctrl+Alt+H",
+  "bossKey": "Ctrl+Alt+E",
   "appearance": "ball",
   "titlePattern": "在线考试|在线练习|答题"
 }
@@ -71,7 +71,7 @@ dsh plugin --profile web add "link:E:\path\to\dsh-screen-answer"
 | `sessionId` | 接收消息的会话 id，**必填**。会话 id 见会话 URL 或会话日志文件名。 |
 | `promptText` | 和截图一起发出去的文字。 |
 | `hotkey` | 截图热键，例如 `Ctrl+Alt+S`、`Ctrl+Alt+D`、`F9`。 |
-| `bossKey` | 老板键，隐藏/显示控件，默认 `Ctrl+Alt+H`。 |
+| `bossKey` | 老板键，隐藏/显示控件，默认 `Ctrl+Alt+E`。 |
 | `appearance` | `ball`（悬浮球）或 `panel`（面板）。 |
 | `titlePattern` | 用 .NET 正则匹配可见窗口标题，取第一个匹配的窗口截图；匹配不到就取最左的非 DSH 浏览器窗口。 |
 
@@ -91,7 +91,7 @@ dsh plugin --profile web add "link:E:\path\to\dsh-screen-answer"
   - 隐藏控件（老板键）
   - 打开设置文件
   - 退出控件
-- 默认热键：截图 `Ctrl+Alt+S`，老板键 `Ctrl+Alt+H`。
+- 默认热键：截图 `Ctrl+Alt+S`，老板键 `Ctrl+Alt+E`。
 
 ## 工作原理
 

@@ -21,7 +21,7 @@ param(
   [string]$BossKey = 'Ctrl+Alt+H',
   [string]$PromptText = '截图并回答该屏幕问题',
   [string]$TitlePattern = '在线考试|在线练习|答题',
-  [ValidateSet('ball', 'panel')][string]$Appearance = 'ball',
+  [ValidateSet('ball', 'panel', 'dot')][string]$Appearance = 'ball',
   [string]$OutDir = '',
   [string]$LogFile = '',
   [string]$SettingsFile = ''
@@ -148,7 +148,7 @@ if ($script:SettingsFile -and (Test-Path $script:SettingsFile)) {
     foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'promptText', 'targetSessionId', 'x', 'y') {
       if ($null -ne $loaded.$k) { $script:Settings[$k] = $loaded.$k }
     }
-    if ($script:Settings.appearance -notin @('ball', 'panel')) { $script:Settings.appearance = $Appearance }
+    if ($script:Settings.appearance -notin @('ball', 'panel', 'dot')) { $script:Settings.appearance = $Appearance }
   } catch { }
 }
 $script:ShotMods = [uint32]0; $script:ShotVk = [uint32]0
@@ -236,7 +236,9 @@ function Apply-Appearance([string]$mode) {
   $script:Settings.appearance = $mode
   if ($mode -eq 'ball') {
     $size = 56
+    $form.Opacity = 1.0
     $form.ClientSize = New-Object System.Drawing.Size($size, $size)
+    $script:Label.Visible = $true
     $script:Label.Text = '截'
     $script:Label.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 18, [System.Drawing.FontStyle]::Bold)
     $script:Label.Bounds = New-Object System.Drawing.Rectangle(0, 0, $size, $size)
@@ -246,9 +248,26 @@ function Apply-Appearance([string]$mode) {
     $form.Region = New-Object System.Drawing.Region($ballPath)
     $form.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
     $script:Label.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
+  } elseif ($mode -eq 'dot') {
+    # 不起眼小点：14px 半透明圆点，不显示文字，考试时不易被注意到
+    $size = 14
+    $form.Opacity = 0.45
+    $form.ClientSize = New-Object System.Drawing.Size($size, $size)
+    $script:Label.Visible = $true
+    $script:Label.Text = ''
+    $script:Label.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 1)
+    $script:Label.Bounds = New-Object System.Drawing.Rectangle(0, 0, $size, $size)
+    $script:StatusLabel.Visible = $false
+    $dotPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $dotPath.AddEllipse(0, 0, $size, $size)
+    $form.Region = New-Object System.Drawing.Region($dotPath)
+    $form.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
+    $script:Label.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
   } else {
+    $form.Opacity = 1.0
     $form.Region = $null
     $form.ClientSize = New-Object System.Drawing.Size(238, 104)
+    $script:Label.Visible = $true
     $script:Label.Text = '截图并回答'
     $script:Label.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 12, [System.Drawing.FontStyle]::Bold)
     $script:Label.Bounds = New-Object System.Drawing.Rectangle(10, 6, 218, 46)
@@ -259,6 +278,11 @@ function Apply-Appearance([string]$mode) {
   }
   Set-StateText $script:StateText
   Save-Settings
+}
+
+function Set-Appearance([string]$mode) {
+  Apply-Appearance $mode
+  Write-RoundLog "appearance -> $mode"
 }
 
 function Toggle-Appearance {
@@ -459,8 +483,13 @@ $script:StateText = "待命 · 截图 $($script:Settings.screenshotHotkey) · �
 
 # context menu
 $script:Menu = New-Object System.Windows.Forms.ContextMenuStrip
-$itemToggle = New-Object System.Windows.Forms.ToolStripMenuItem '切换 球 / 面板'
-$itemToggle.Add_Click({ Toggle-Appearance })
+$itemAppearance = New-Object System.Windows.Forms.ToolStripMenuItem '外观'
+foreach ($itemInfo in @(@{ t = '小球'; v = 'ball' }, @{ t = '不起眼小点'; v = 'dot' }, @{ t = '面板'; v = 'panel' })) {
+  $item = New-Object System.Windows.Forms.ToolStripMenuItem $itemInfo.t
+  $item.Tag = $itemInfo.v
+  $item.Add_Click({ param($s, $e) Set-Appearance ([string]$s.Tag) })
+  [void]$itemAppearance.DropDownItems.Add($item)
+}
 $itemShot = New-Object System.Windows.Forms.ToolStripMenuItem '修改截图热键…'
 $itemShot.Add_Click({ Update-Hotkey 'shot' })
 $itemBoss = New-Object System.Windows.Forms.ToolStripMenuItem '修改老板键…'
@@ -482,7 +511,7 @@ $itemSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置�
 $itemSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
 $itemQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
 $itemQuit.Add_Click({ $form.Close() })
-foreach ($i in @($itemToggle, $itemShot, $itemBoss, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
+foreach ($i in @($itemAppearance, $itemShot, $itemBoss, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
 [void]$script:Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$script:Menu.Items.Add($itemQuit)
 

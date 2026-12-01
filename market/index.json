@@ -1,0 +1,37 @@
+{
+    "format":  1,
+    "title":  {
+                  "en":  "Screen answer control",
+                  "zh":  "截图答题控件"
+              },
+    "plugins":  [
+                    {
+                        "name":  "dsh-screen-answer",
+                        "title":  {
+                                      "en":  "Screen answer control",
+                                      "zh":  "截图答题控件"
+                                  },
+                        "description":  {
+                                            "en":  "A focus-free on-screen control that screenshots a window and submits it as a real user prompt into a DSH Session. Windows only.",
+                                            "zh":  "常驻悬浮控件：点一次或按全局热键，用 PrintWindow 截取指定窗口，把截图和一句提示作为真实用户消息投进你指定的会话。仅 Windows。"
+                                        },
+                        "icon":  "icons/screen-answer.svg",
+                        "author":  "accellwind",
+                        "homepage":  "https://gitee.com/fengmingdian/dsh-screen-answer",
+                        "repository":  {
+                                           "url":  "https://gitee.com/fengmingdian/dsh-screen-answer"
+                                       },
+                        "versions":  [
+                                         {
+                                             "version":  "0.1.0",
+                                             "publishTimestamp":  1796113892,
+                                             "source":  {
+                                                            "type":  "git",
+                                                            "url":  "https://gitee.com/fengmingdian/dsh-screen-answer",
+                                                            "commit":  "938994467cb2759b1f96a392848627b71c34b4f4"
+                                                        }
+                                         }
+                                     ]
+                    }
+                ]
+}

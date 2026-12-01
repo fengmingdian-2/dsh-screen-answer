@@ -91,7 +91,7 @@ The shared token is created on first activation in
   even when another window covers it, and the mouse and focus are untouched.
 - One trigger = one round: the plugin calls `ctx.sessionController.prompt` with
   mode `queue`, so a busy Session queues the round instead of interrupting it.
-- **Appearance**: right-click → 外观 → ball / **subtle dot** (14px, semi-transparent) / panel.
+- **Appearance**: right-click → 外观 → ball / **subtle dot** (14px, semi-transparent) / panel; right-click → 透明度 for 10%–100% opacity.
 - Composer commands: `/screen` **summons (shows) the floating control** without
   sending anything; `/shot` captures one round and delivers it to the **current**
   Session.

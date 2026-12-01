@@ -402,6 +402,7 @@ export function apply(ctx, rowConfig) {
           hotkey: widget.screenshotHotkey || cfg.hotkey,
           bossKey: widget.bossHotkey || cfg.bossKey,
           appearance: widget.appearance || cfg.appearance,
+          opacity: widget.opacity ?? cfg.opacity,
           titlePattern: cfg.titlePattern,
           dataDir,
           helperPid: helper ? helper.pid : null,

@@ -139,13 +139,14 @@ $script:Settings = [ordered]@{
   bossHotkey       = $BossKey
   promptText       = $PromptText
   targetSessionId  = ''
+  opacity          = $null
   x                = -1
   y                = -1
 }
 if ($script:SettingsFile -and (Test-Path $script:SettingsFile)) {
   try {
     $loaded = Get-Content $script:SettingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'promptText', 'targetSessionId', 'x', 'y') {
+    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'promptText', 'targetSessionId', 'opacity', 'x', 'y') {
       if ($null -ne $loaded.$k) { $script:Settings[$k] = $loaded.$k }
     }
     if ($script:Settings.appearance -notin @('ball', 'panel', 'dot')) { $script:Settings.appearance = $Appearance }
@@ -276,8 +277,20 @@ function Apply-Appearance([string]$mode) {
     $form.BackColor = [System.Drawing.Color]::FromArgb(28, 28, 30)
     $script:Label.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
   }
+  $op = $script:Settings.opacity
+  if ($null -eq $op -or $op -eq '') { if ($mode -eq 'dot') { $op = 0.45 } else { $op = 1.0 } }
+  try { $form.Opacity = [double]$op } catch { }
   Set-StateText $script:StateText
   Save-Settings
+}
+
+function Set-ControlOpacity([double]$value) {
+  if ($value -lt 0.05) { $value = 0.05 }
+  if ($value -gt 1.0) { $value = 1.0 }
+  $script:Settings.opacity = $value
+  try { $form.Opacity = $value } catch { }
+  Save-Settings
+  Write-RoundLog "opacity -> $value"
 }
 
 function Set-Appearance([string]$mode) {
@@ -490,6 +503,13 @@ foreach ($itemInfo in @(@{ t = '小球'; v = 'ball' }, @{ t = '不起眼小点';
   $item.Add_Click({ param($s, $e) Set-Appearance ([string]$s.Tag) })
   [void]$itemAppearance.DropDownItems.Add($item)
 }
+$itemOpacity = New-Object System.Windows.Forms.ToolStripMenuItem '透明度'
+foreach ($o in @(0.10, 0.20, 0.30, 0.45, 0.60, 0.75, 0.90, 1.0)) {
+  $it = New-Object System.Windows.Forms.ToolStripMenuItem ("{0}%" -f [int]($o * 100))
+  $it.Tag = $o
+  $it.Add_Click({ param($s, $e) Set-ControlOpacity ([double]$s.Tag) })
+  [void]$itemOpacity.DropDownItems.Add($it)
+}
 $itemShot = New-Object System.Windows.Forms.ToolStripMenuItem '修改截图热键…'
 $itemShot.Add_Click({ Update-Hotkey 'shot' })
 $itemBoss = New-Object System.Windows.Forms.ToolStripMenuItem '修改老板键…'
@@ -511,7 +531,7 @@ $itemSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置�
 $itemSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
 $itemQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
 $itemQuit.Add_Click({ $form.Close() })
-foreach ($i in @($itemAppearance, $itemShot, $itemBoss, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
+foreach ($i in @($itemAppearance, $itemOpacity, $itemShot, $itemBoss, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
 [void]$script:Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$script:Menu.Items.Add($itemQuit)
 

@@ -3,21 +3,33 @@
 # One click (or one global hotkey) captures the target window with
 # PrintWindow(PW_RENDERFULLCONTENT) and posts the PNG to the plugin's local
 # round route; the plugin submits it as a real user prompt into the configured
-# Session. The form is WS_EX_NOACTIVATE, so showing or clicking it never takes
-# foreground focus away from the window the user is working in.
+# Session.
+#
+# The form is WS_EX_NOACTIVATE, so showing or clicking it never takes foreground
+# focus away from the window the user is working in.
+#
+# Features:
+#   - appearance: compact floating ball (no title bar) or the full panel
+#   - configurable screenshot hotkey and boss key (hide/show the control)
+#   - right-click menu: switch appearance, change hotkeys, hide, open settings, quit
+#   - settings persist in $DSH_HOME/screen-answer/widget.json
 param(
   [Parameter(Mandatory = $true)][string]$Url,
   [Parameter(Mandatory = $true)][string]$Token,
   [string]$Hotkey = 'Ctrl+Alt+S',
+  [string]$BossKey = 'Ctrl+Alt+H',
   [string]$TitlePattern = '在线考试|在线练习|答题',
+  [ValidateSet('ball', 'panel')][string]$Appearance = 'ball',
   [string]$OutDir = '',
-  [string]$LogFile = ''
+  [string]$LogFile = '',
+  [string]$SettingsFile = ''
 )
 $ErrorActionPreference = 'Stop'
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 . (Join-Path $PSScriptRoot 'screen-lib.ps1')
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName Microsoft.VisualBasic
 [System.Windows.Forms.Application]::EnableVisualStyles()
 Enable-DpiAware
 
@@ -36,37 +48,48 @@ namespace ScreenAnswer {
     private const uint MOD_CONTROL = 0x0002;
     private const uint MOD_SHIFT = 0x0004;
     private const uint MOD_NOREPEAT = 0x4000;
+    private const int ID_SHOT = 0x51A7;
+    private const int ID_BOSS = 0x51A8;
 
     public event EventHandler HotkeyPressed;
-    private readonly int hotkeyId = 0x51A7;
-    public bool HotkeyRegistered { get; private set; }
-    public uint HotkeyModifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-    public uint HotkeyKey = 0x53; // S
+    public event EventHandler BossHotkeyPressed;
+    public bool ShotHotkeyRegistered { get; private set; }
+    public bool BossHotkeyRegistered { get; private set; }
 
     protected override bool ShowWithoutActivation { get { return true; } }
 
     protected override CreateParams CreateParams {
       get {
         CreateParams cp = base.CreateParams;
-        cp.ExStyle |= 0x08000000; // WS_EX_NOACTIVATE: never becomes foreground
+        cp.ExStyle |= 0x08000000; // WS_EX_NOACTIVATE
         return cp;
       }
     }
 
-    protected override void OnHandleCreated(EventArgs e) {
-      base.OnHandleCreated(e);
-      HotkeyRegistered = RegisterHotKey(Handle, hotkeyId, HotkeyModifiers, HotkeyKey);
+    public bool ApplyHotkeys(uint shotMods, uint shotKey, uint bossMods, uint bossKey) {
+      if (ShotHotkeyRegistered) { UnregisterHotKey(Handle, ID_SHOT); ShotHotkeyRegistered = false; }
+      if (BossHotkeyRegistered) { UnregisterHotKey(Handle, ID_BOSS); BossHotkeyRegistered = false; }
+      ShotHotkeyRegistered = RegisterHotKey(Handle, ID_SHOT, shotMods, shotKey);
+      BossHotkeyRegistered = RegisterHotKey(Handle, ID_BOSS, bossMods, bossKey);
+      return ShotHotkeyRegistered && BossHotkeyRegistered;
     }
 
     protected override void OnHandleDestroyed(EventArgs e) {
-      if (HotkeyRegistered) { UnregisterHotKey(Handle, hotkeyId); HotkeyRegistered = false; }
+      if (ShotHotkeyRegistered) { UnregisterHotKey(Handle, ID_SHOT); ShotHotkeyRegistered = false; }
+      if (BossHotkeyRegistered) { UnregisterHotKey(Handle, ID_BOSS); BossHotkeyRegistered = false; }
       base.OnHandleDestroyed(e);
     }
 
     protected override void WndProc(ref Message m) {
-      if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == hotkeyId) {
-        EventHandler handler = HotkeyPressed;
-        if (handler != null) handler(this, EventArgs.Empty);
+      if (m.Msg == WM_HOTKEY) {
+        int id = m.WParam.ToInt32();
+        if (id == ID_SHOT) {
+          EventHandler handler = HotkeyPressed;
+          if (handler != null) handler(this, EventArgs.Empty);
+        } else if (id == ID_BOSS) {
+          EventHandler handler = BossHotkeyPressed;
+          if (handler != null) handler(this, EventArgs.Empty);
+        }
       }
       base.WndProc(ref m);
     }
@@ -81,7 +104,8 @@ namespace ScreenAnswer {
         if (part == "CTRL" || part == "CONTROL") modifiers |= MOD_CONTROL;
         else if (part == "ALT") modifiers |= MOD_ALT;
         else if (part == "SHIFT") modifiers |= MOD_SHIFT;
-        else if (part.Length == 1) key = (uint)part[0];
+        else if (part.Length == 1 && part[0] >= 'A' && part[0] <= 'Z') key = (uint)part[0];
+        else if (part.Length == 1 && part[0] >= '0' && part[0] <= '9') key = (uint)part[0];
         else if (part.StartsWith("F") && part.Length <= 3) {
           int n; if (int.TryParse(part.Substring(1), out n) && n >= 1 && n <= 24) key = (uint)(0x70 + n - 1);
         }
@@ -96,6 +120,7 @@ $script:Url = $Url
 $script:Token = $Token
 $script:ShotDir = if ($OutDir) { $OutDir } else { Join-Path $env:TEMP 'dsh-screen-answer-shots' }
 $script:LogFile = $LogFile
+$script:SettingsFile = $SettingsFile
 $script:Round = 0
 $script:Busy = $false
 if (-not (Test-Path $script:ShotDir)) { New-Item -ItemType Directory -Force $script:ShotDir | Out-Null }
@@ -104,6 +129,28 @@ if ($script:LogFile) {
   if ($logDir -and -not (Test-Path $logDir)) { New-Item -ItemType Directory -Force $logDir | Out-Null }
 }
 
+# ── settings ────────────────────────────────────────────────────────────────
+$script:Settings = [ordered]@{
+  appearance       = $Appearance
+  screenshotHotkey = $Hotkey
+  bossHotkey       = $BossKey
+  x                = -1
+  y                = -1
+}
+if ($script:SettingsFile -and (Test-Path $script:SettingsFile)) {
+  try {
+    $loaded = Get-Content $script:SettingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'x', 'y') {
+      if ($null -ne $loaded.$k) { $script:Settings[$k] = $loaded.$k }
+    }
+    if ($script:Settings.appearance -notin @('ball', 'panel')) { $script:Settings.appearance = $Appearance }
+  } catch { }
+}
+$script:ShotMods = [uint32]0; $script:ShotVk = [uint32]0
+$script:BossMods = [uint32]0; $script:BossVk = [uint32]0
+[ScreenAnswer.NoActivateForm]::ParseHotkey($script:Settings.screenshotHotkey, [ref]$script:ShotMods, [ref]$script:ShotVk)
+[ScreenAnswer.NoActivateForm]::ParseHotkey($script:Settings.bossHotkey, [ref]$script:BossMods, [ref]$script:BossVk)
+
 function Write-RoundLog([string]$line) {
   $stamp = (Get-Date).ToString('HH:mm:ss')
   if ($script:LogFile) {
@@ -111,6 +158,15 @@ function Write-RoundLog([string]$line) {
   }
 }
 
+function Save-Settings {
+  if (-not $script:SettingsFile) { return }
+  try {
+    $json = $script:Settings | ConvertTo-Json -Depth 5
+    [System.IO.File]::WriteAllText($script:SettingsFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+  } catch { }
+}
+
+# ── round trigger ───────────────────────────────────────────────────────────
 function Send-Round([string]$file, [string]$name) {
   $b64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($file))
   $payload = ConvertTo-Json -Compress -Depth 5 @{ image = $b64; mediaType = 'image/png'; name = $name }
@@ -142,87 +198,232 @@ function Send-Round([string]$file, [string]$name) {
   }
 }
 
+function Set-StateText([string]$text) {
+  $script:StateText = $text
+  if ($script:StatusLabel) { $script:StatusLabel.Text = $text }
+  if ($script:ToolTip) { $script:ToolTip.SetToolTip($script:Label, $text) }
+}
+
 function Invoke-Round {
   if ($script:Busy) { return }
   $script:Busy = $true
   $script:Round++
   $n = $script:Round
   try {
-    $button.Enabled = $false
-    $status.Text = "第 $n 轮：正在截图并提交…"
-    $status.Refresh(); $button.Refresh()
+    Set-StateText "第 $n 轮：截图中…"
     [System.Windows.Forms.Application]::DoEvents()
     $shot = Capture-QuizShot -OutDir $script:ShotDir -TitlePattern $TitlePattern -Label ("round-{0:D3}" -f $n)
     $resp = Send-Round -file $shot.path -name (Split-Path -Leaf $shot.path)
-    $status.Text = "第 $n 轮已提交 · 答案在右侧"
+    Set-StateText "第 $n 轮已提交 · 答案在右侧"
     Write-RoundLog "round $n ok -> $($shot.path) $resp"
   } catch {
     $msg = ($_.Exception.Message -replace '\s+', ' ')
     if ($msg.Length -gt 110) { $msg = $msg.Substring(0, 110) }
-    $status.Text = "失败：$msg"
+    Set-StateText "失败：$msg"
     Write-RoundLog "round $n FAILED: $msg"
   } finally {
-    $button.Enabled = $true
     $script:Busy = $false
   }
 }
 
-# Default position: bottom-right of the work (DSH) window, so the control never
-# covers the window that gets captured.
-$X = -1; $Y = -1
-$anchor = Find-PreferredAnchor
-if ($anchor) {
-  $X = $anchor.Left + $anchor.Width - 250
-  $Y = $anchor.Top + $anchor.Height - 112
-} else {
-  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $X = $b.Right - 250
-  $Y = $b.Bottom - 112
+# ── appearance ──────────────────────────────────────────────────────────────
+function Apply-Appearance([string]$mode) {
+  $script:Settings.appearance = $mode
+  if ($mode -eq 'ball') {
+    $size = 56
+    $form.ClientSize = New-Object System.Drawing.Size($size, $size)
+    $script:Label.Text = '截'
+    $script:Label.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 18, [System.Drawing.FontStyle]::Bold)
+    $script:Label.Bounds = New-Object System.Drawing.Rectangle(0, 0, $size, $size)
+    $script:StatusLabel.Visible = $false
+    $ballPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $ballPath.AddEllipse(0, 0, $size, $size)
+    $form.Region = New-Object System.Drawing.Region($ballPath)
+    $form.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
+    $script:Label.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
+  } else {
+    $form.Region = $null
+    $form.ClientSize = New-Object System.Drawing.Size(238, 104)
+    $script:Label.Text = '截图并回答'
+    $script:Label.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 12, [System.Drawing.FontStyle]::Bold)
+    $script:Label.Bounds = New-Object System.Drawing.Rectangle(10, 6, 218, 46)
+    $script:StatusLabel.Visible = $true
+    $script:StatusLabel.Bounds = New-Object System.Drawing.Rectangle(10, 56, 218, 40)
+    $form.BackColor = [System.Drawing.Color]::FromArgb(28, 28, 30)
+    $script:Label.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
+  }
+  Set-StateText $script:StateText
+  Save-Settings
 }
 
-$mods = [uint32]0; $vk = [uint32]0
-[ScreenAnswer.NoActivateForm]::ParseHotkey($Hotkey, [ref]$mods, [ref]$vk)
-if ($vk -eq 0) { throw "unsupported hotkey: $Hotkey" }
+function Toggle-Appearance {
+  if ($script:Settings.appearance -eq 'ball') { Apply-Appearance 'panel' } else { Apply-Appearance 'ball' }
+  Write-RoundLog "appearance -> $($script:Settings.appearance)"
+}
 
+function Toggle-Visibility {
+  $form.Visible = -not $form.Visible
+  Write-RoundLog "visible -> $($form.Visible)"
+}
+
+function Update-Hotkey([string]$kind) {
+  $current = if ($kind -eq 'shot') { $script:Settings.screenshotHotkey } else { $script:Settings.bossHotkey }
+  $title = if ($kind -eq 'shot') { '修改截图热键' } else { '修改老板键（隐藏/显示控件）' }
+  $input = [Microsoft.VisualBasic.Interaction]::InputBox("输入热键，例如 Ctrl+Alt+S、Ctrl+Shift+Q 或 F9：", $title, $current)
+  if ([string]::IsNullOrWhiteSpace($input)) { return }
+  $mods = [uint32]0; $vk = [uint32]0
+  [ScreenAnswer.NoActivateForm]::ParseHotkey($input.Trim(), [ref]$mods, [ref]$vk)
+  if ($vk -eq 0) {
+    [System.Windows.Forms.MessageBox]::Show("无法识别的热键：$input`n请用 Ctrl/Alt/Shift + 字母/数字，或 F1-F24。", $title, 'OK', 'Warning') | Out-Null
+    return
+  }
+  $oldShotMods = $script:ShotMods; $oldShotVk = $script:ShotVk
+  $oldBossMods = $script:BossMods; $oldBossVk = $script:BossVk
+  if ($kind -eq 'shot') { $script:ShotMods = $mods; $script:ShotVk = $vk } else { $script:BossMods = $mods; $script:BossVk = $vk }
+  $ok = $form.ApplyHotkeys($script:ShotMods, $script:ShotVk, $script:BossMods, $script:BossVk)
+  if (-not $ok) {
+    $script:ShotMods = $oldShotMods; $script:ShotVk = $oldShotVk
+    $script:BossMods = $oldBossMods; $script:BossVk = $oldBossVk
+    [void]$form.ApplyHotkeys($script:ShotMods, $script:ShotVk, $script:BossMods, $script:BossVk)
+    [System.Windows.Forms.MessageBox]::Show("热键被占用或注册失败：$input", $title, 'OK', 'Warning') | Out-Null
+    return
+  }
+  if ($kind -eq 'shot') { $script:Settings.screenshotHotkey = $input.Trim().ToUpperInvariant() } else { $script:Settings.bossHotkey = $input.Trim().ToUpperInvariant() }
+  Save-Settings
+  Set-StateText "截图热键 $($script:Settings.screenshotHotkey) · 老板键 $($script:Settings.bossHotkey)"
+  Write-RoundLog "hotkey $kind -> $input"
+}
+
+function Show-ContextMenu($sender, $e) {
+  if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) {
+    $script:Menu.Show([System.Windows.Forms.Cursor]::Position)
+  }
+}
+
+# ── position ────────────────────────────────────────────────────────────────
+$X = [int]$script:Settings.x
+$Y = [int]$script:Settings.y
+if ($X -lt 0 -or $Y -lt 0) {
+  $anchor = Find-PreferredAnchor
+  if ($anchor) {
+    $X = $anchor.Left + $anchor.Width - 120
+    $Y = $anchor.Top + $anchor.Height - 130
+  } else {
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $X = $b.Right - 120
+    $Y = $b.Bottom - 130
+  }
+}
+$script:Settings.x = $X
+$script:Settings.y = $Y
+
+# ── form ────────────────────────────────────────────────────────────────────
 $form = New-Object ScreenAnswer.NoActivateForm
 $form.Text = 'DSH 截图答题'
-$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedToolWindow
+$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
 $form.TopMost = $true
 $form.ShowInTaskbar = $false
 $form.StartPosition = 'Manual'
 $form.Location = New-Object System.Drawing.Point($X, $Y)
-$form.ClientSize = New-Object System.Drawing.Size(238, 104)
-$form.BackColor = [System.Drawing.Color]::FromArgb(28, 28, 30)
+$form.ClientSize = New-Object System.Drawing.Size(56, 56)
+$form.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
 $form.ForeColor = [System.Drawing.Color]::White
-$form.HotkeyModifiers = $mods
-$form.HotkeyKey = $vk
 
-$button = New-Object System.Windows.Forms.Button
-$button.Text = '截图并回答'
-$button.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 12, [System.Drawing.FontStyle]::Bold)
-$button.Size = New-Object System.Drawing.Size(218, 46)
-$button.Location = New-Object System.Drawing.Point(10, 6)
-$button.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
-$button.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
-$button.ForeColor = [System.Drawing.Color]::White
-$button.FlatAppearance.BorderSize = 0
-$button.Cursor = [System.Windows.Forms.Cursors]::Hand
+$script:Label = New-Object System.Windows.Forms.Label
+$script:Label.Text = '截'
+$script:Label.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
+$script:Label.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 18, [System.Drawing.FontStyle]::Bold)
+$script:Label.ForeColor = [System.Drawing.Color]::White
+$script:Label.BackColor = [System.Drawing.Color]::FromArgb(0, 122, 204)
+$script:Label.Bounds = New-Object System.Drawing.Rectangle(0, 0, 56, 56)
+$script:Label.Cursor = [System.Windows.Forms.Cursors]::Hand
 
-$status = New-Object System.Windows.Forms.Label
-$status.Text = "待命 · 热键 $Hotkey 或点按钮"
-$status.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
-$status.Size = New-Object System.Drawing.Size(218, 40)
-$status.Location = New-Object System.Drawing.Point(10, 56)
-$status.ForeColor = [System.Drawing.Color]::FromArgb(180, 200, 220)
+$script:StatusLabel = New-Object System.Windows.Forms.Label
+$script:StatusLabel.Text = ''
+$script:StatusLabel.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
+$script:StatusLabel.Size = New-Object System.Drawing.Size(218, 40)
+$script:StatusLabel.Location = New-Object System.Drawing.Point(10, 56)
+$script:StatusLabel.ForeColor = [System.Drawing.Color]::FromArgb(180, 200, 220)
+$script:StatusLabel.Visible = $false
 
-$form.Controls.AddRange(@($button, $status))
-$button.Add_Click({ Invoke-Round })
+$script:ToolTip = New-Object System.Windows.Forms.ToolTip
+$script:StateText = "待命 · 截图 $($script:Settings.screenshotHotkey) · 老板键 $($script:Settings.bossHotkey)"
+
+# context menu
+$script:Menu = New-Object System.Windows.Forms.ContextMenuStrip
+$itemToggle = New-Object System.Windows.Forms.ToolStripMenuItem '切换 球 / 面板'
+$itemToggle.Add_Click({ Toggle-Appearance })
+$itemShot = New-Object System.Windows.Forms.ToolStripMenuItem '修改截图热键…'
+$itemShot.Add_Click({ Update-Hotkey 'shot' })
+$itemBoss = New-Object System.Windows.Forms.ToolStripMenuItem '修改老板键…'
+$itemBoss.Add_Click({ Update-Hotkey 'boss' })
+$itemHide = New-Object System.Windows.Forms.ToolStripMenuItem '隐藏控件（老板键）'
+$itemHide.Add_Click({ Toggle-Visibility })
+$itemSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置文件'
+$itemSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
+$itemQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
+$itemQuit.Add_Click({ $form.Close() })
+foreach ($i in @($itemToggle, $itemShot, $itemBoss, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
+[void]$script:Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$script:Menu.Items.Add($itemQuit)
+
+$form.Controls.AddRange(@($script:Label, $script:StatusLabel))
+
+# click vs drag
+$script:DragStart = $null
+$script:DragOrigin = $null
+$script:DragMoved = $false
+$script:Label.Add_MouseDown({
+  param($s, $e)
+  if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+    $script:DragStart = [System.Windows.Forms.Cursor]::Position
+    $script:DragOrigin = $form.Location
+    $script:DragMoved = $false
+  }
+})
+$script:Label.Add_MouseMove({
+  param($s, $e)
+  if ($null -ne $script:DragStart -and $e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+    $cur = [System.Windows.Forms.Cursor]::Position
+    $dx = $cur.X - $script:DragStart.X
+    $dy = $cur.Y - $script:DragStart.Y
+    if ([Math]::Abs($dx) -gt 3 -or [Math]::Abs($dy) -gt 3) { $script:DragMoved = $true }
+    if ($script:DragMoved) {
+      $form.Location = New-Object System.Drawing.Point(($script:DragOrigin.X + $dx), ($script:DragOrigin.Y + $dy))
+    }
+  }
+})
+$script:Label.Add_MouseUp({
+  param($s, $e)
+  if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) { Show-ContextMenu $s $e; return }
+  if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+    $moved = $script:DragMoved
+    $script:DragStart = $null
+    if (-not $moved) { Invoke-Round }
+    else {
+      $script:Settings.x = $form.Location.X
+      $script:Settings.y = $form.Location.Y
+      Save-Settings
+    }
+  }
+})
+
 $form.add_HotkeyPressed({ Invoke-Round })
+$form.add_BossHotkeyPressed({ Toggle-Visibility })
 
 $form.Add_Shown({
-  Write-RoundLog "helper started (hotkey=$Hotkey, hotkeyRegistered=$($form.HotkeyRegistered), noactivate=true)"
-  if (-not $form.HotkeyRegistered) { $status.Text = "热键 $Hotkey 注册失败 · 用按钮" }
+  $ok = $form.ApplyHotkeys($script:ShotMods, $script:ShotVk, $script:BossMods, $script:BossVk)
+  Apply-Appearance $script:Settings.appearance
+  Write-RoundLog "helper started (shot=$($script:Settings.screenshotHotkey), boss=$($script:Settings.bossHotkey), appearance=$($script:Settings.appearance), hotkeys=$ok, noactivate=true)"
+  if (-not $ok) {
+    Set-StateText '热键注册失败：可能被占用'
+  }
 })
-$form.Add_FormClosed({ Write-RoundLog 'helper closed' })
+$form.Add_FormClosed({
+  $script:Settings.x = $form.Location.X
+  $script:Settings.y = $form.Location.Y
+  Save-Settings
+  Write-RoundLog 'helper closed'
+})
 
 [System.Windows.Forms.Application]::Run($form)

@@ -40,6 +40,10 @@ const DEFAULTS = {
   promptText: '截图并回答该屏幕问题',
   /** Global hotkey registered by the helper. */
   hotkey: 'Ctrl+Alt+S',
+  /** Global boss key: hide/show the floating control. */
+  bossKey: 'Ctrl+Alt+H',
+  /** Initial control shape: compact floating ball or the full panel. */
+  appearance: 'ball',
   /** Window-title regex of the window to capture. */
   titlePattern: '在线考试|在线练习|答题',
   /** Reserved for a future settings UI; the data directory is always used. */
@@ -82,6 +86,19 @@ function ensureToken(dir) {
   const token = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '')
   writeFileSync(file, `${token}\n`, { encoding: 'utf8', mode: 0o600 })
   return token
+}
+
+/** Read the helper's own persisted widget settings, if any. */
+function readWidgetSettings(dir) {
+  try {
+    const file = join(dir, 'widget.json')
+    if (!existsSync(file)) return {}
+    const text = readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
+    const parsed = JSON.parse(text)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
 }
 
 /** Read one JSON request body with a hard size cap. */
@@ -235,11 +252,14 @@ export function apply(ctx, rowConfig) {
           return
         }
         const current = effectiveConfig()
+        const widget = readWidgetSettings(dataDir)
         reply(res, 200, {
           ok: true,
           sessionId: current.sessionId,
           promptText: current.promptText,
-          hotkey: cfg.hotkey,
+          hotkey: widget.screenshotHotkey || cfg.hotkey,
+          bossKey: widget.bossHotkey || cfg.bossKey,
+          appearance: widget.appearance || cfg.appearance,
           titlePattern: cfg.titlePattern,
           dataDir,
           helperPid: helper ? helper.pid : null,
@@ -257,9 +277,12 @@ export function apply(ctx, rowConfig) {
           '-Url', origin + ROUND_ROUTE,
           '-Token', token,
           '-Hotkey', cfg.hotkey,
+          '-BossKey', cfg.bossKey,
+          '-Appearance', cfg.appearance,
           '-TitlePattern', cfg.titlePattern,
           '-OutDir', join(dataDir, 'shots'),
           '-LogFile', join(dataDir, 'rounds', 'log.txt'),
+          '-SettingsFile', join(dataDir, 'widget.json'),
         ], { windowsHide: true, stdio: 'ignore' })
         helper.on('error', (error) => log(`helper spawn failed: ${String((error && error.message) || error)}`))
         helper.on('exit', (code) => log(`helper exited with ${code}`))

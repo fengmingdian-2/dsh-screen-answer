@@ -40,6 +40,8 @@ The plugin reads `$DSH_HOME/screen-answer/config.json` (usually
   "sessionId": "session-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
   "promptText": "截图并回答该屏幕问题",
   "hotkey": "Ctrl+Alt+S",
+  "bossKey": "Ctrl+Alt+H",
+  "appearance": "ball",
   "titlePattern": "在线考试|在线练习|答题"
 }
 ```
@@ -48,8 +50,28 @@ The plugin reads `$DSH_HOME/screen-answer/config.json` (usually
 |---|---|
 | `sessionId` | Target DSH Session id. Required. The session id is shown in the session URL / session log file name. |
 | `promptText` | Text submitted together with the screenshot. |
-| `hotkey` | Global hotkey, e.g. `Ctrl+Alt+S`, `Ctrl+Alt+D`, `F9`. |
+| `hotkey` | Screenshot hotkey, e.g. `Ctrl+Alt+S`, `Ctrl+Alt+D`, `F9`. |
+| `bossKey` | Boss key: instantly hide/show the control, default `Ctrl+Alt+H`. |
+| `appearance` | `ball` (compact floating ball, no title bar) or `panel` (full control). |
 | `titlePattern` | .NET regex matched against visible window titles; the first match is captured. If nothing matches, the leftmost non-DSH Edge window is used. |
+
+The helper persists its own runtime settings (appearance, both hotkeys, position)
+in `$DSH_HOME/screen-answer/widget.json`, so right-click changes survive restarts
+without touching the plugin config.
+
+## Control menu
+
+Right-click the ball/panel:
+
+- **切换 球 / 面板** — switch between the compact ball and the full panel
+- **修改截图热键…** — rebind the screenshot hotkey (applies immediately)
+- **修改老板键…** — rebind the hide/show hotkey
+- **隐藏控件（老板键）** — hide the control (press the boss key to bring it back)
+- **打开设置文件** — open `widget.json` in Notepad
+- **退出控件** — stop the helper
+
+Drag the control with the left mouse button to move it; a click (no drag) takes a
+round.
 
 The shared token is created on first activation in
 `$DSH_HOME/screen-answer/token`; screenshots and the round log live beside it in

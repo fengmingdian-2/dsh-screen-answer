@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Screen answer control",
-    "description": "Draws an always-on-top control for a two-window workflow: click it or press the global hotkey and it captures the configured window with PrintWindow, then submits the screenshot plus a short prompt into the Session you choose. The control never takes foreground focus, so the window you are working in is not blurred. Windows only; set the target Session id in $DSH_HOME/screen-answer/config.json."
+    "description": "A focus-free floating control for a two-window workflow. Click the compact ball (or the panel) or press the global hotkey and it captures the configured window with PrintWindow, then submits the screenshot plus a short prompt into the Session you choose. Right-click the control to switch between ball and panel, change the screenshot hotkey or the boss key, hide it, or open its settings file. The control never takes foreground focus. Windows only; set the target Session id in $DSH_HOME/screen-answer/config.json."
   }
 }

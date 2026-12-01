@@ -1,7 +1,7 @@
 {
   "name": "dsh-screen-answer",
-  "version": "0.1.0",
-  "description": "A focus-free on-screen control that screenshots a window and submits it as a real user prompt into a DSH Session, for a two-window screenshot-and-answer workflow. Windows only.",
+  "version": "0.2.0",
+  "description": "A focus-free on-screen control (floating ball or panel, configurable hotkeys, boss key) that screenshots a window and submits it as a real user prompt into a DSH Session. Windows only.",
   "type": "module",
   "main": "index.js",
   "exports": {

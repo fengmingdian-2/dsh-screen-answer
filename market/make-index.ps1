@@ -1,10 +1,11 @@
 ﻿param(
-  [Parameter(Mandatory = $true)][string]$GiteeUrl,   # e.g. https://gitee.com/accellwind/dsh-screen-answer
+  [Parameter(Mandatory = $true)][string]$GiteeUrl,   # e.g. https://gitee.com/fengmingdian/dsh-screen-answer
   [Parameter(Mandatory = $true)][string]$Commit,     # 40-hex commit that contains the plugin package
   [string]$Version = '0.1.0',
-  [string]$Out = (Join-Path $PSScriptRoot 'index.json')
+  [string]$Out = ''
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Out) { $Out = Join-Path $PSScriptRoot 'index.json' }
 if ($Commit -notmatch '^[0-9a-f]{40}$') { throw 'Commit must be a full 40-hex git SHA' }
 if ($GiteeUrl -notmatch '^https://') { throw 'GiteeUrl must be an https URL' }
 

@@ -16,6 +16,7 @@ English: [README.md](README.md)
 - **遮挡也能截**：`PrintWindow(PW_RENDERFULLCONTENT)` 截图，别的窗口盖住目标窗口也截得到；不移动鼠标。
 - **一轮一消息**：每次触发 = 一条真实用户消息（`session/prompt`，`queue` 模式）；会话忙时自动排队，不打断当前回合。
 - **输入框命令 `/screen`**：在当前窗口的输入框直接输入 `/screen` 回车 = 截取一轮并投递到**当前这个会话**（不用碰控件，多窗口场景最省事）。
+- **提示语可自定义、可留空**：右键「修改提示语…」改随截图发送的那句话；**留空 = 只发截图不带文字**。也可以在 `config.json` 里改 `promptText`（控件自己的 `widget.json` 设置优先）。
 - **无凭证**：插件在 DSH 进程内直接调用 `ctx.sessionController.prompt`，不读 `.credentials.yaml`、不签 cookie。
 
 ## 环境要求
@@ -83,6 +84,7 @@ dsh plugin --profile web add "link:E:\path\to\dsh-screen-answer"
   - 修改截图热键…
   - 修改老板键…
   - 选择目标会话…（列出最近会话，截图结果投递到选中的那个，适合多窗口/新会话）
+  - 修改提示语…（留空 = 只发截图，不带文字）
   - 隐藏控件（老板键）
   - 打开设置文件
   - 退出控件

@@ -95,6 +95,10 @@ The shared token is created on first activation in
   capture one round and deliver it to the **current** Session, without touching
   the floating control. This is the easiest path when you work in several
   windows, because the delivery follows the window you typed in.
+- Prompt text is editable: right-click → **修改提示语…** sets the sentence sent
+  with the screenshot; **leave it empty to send the screenshot with no text**.
+  The profile config's `promptText` also works as a default; the control's own
+  `widget.json` value wins.
 - No credentials are read and no browser cookie is minted.
 
 ## Security

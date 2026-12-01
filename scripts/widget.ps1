@@ -19,6 +19,7 @@ param(
   [string]$SessionsUrl = '',
   [string]$Hotkey = 'Ctrl+Alt+S',
   [string]$BossKey = 'Ctrl+Alt+H',
+  [string]$PromptText = '截图并回答该屏幕问题',
   [string]$TitlePattern = '在线考试|在线练习|答题',
   [ValidateSet('ball', 'panel')][string]$Appearance = 'ball',
   [string]$OutDir = '',
@@ -136,6 +137,7 @@ $script:Settings = [ordered]@{
   appearance       = $Appearance
   screenshotHotkey = $Hotkey
   bossHotkey       = $BossKey
+  promptText       = $PromptText
   targetSessionId  = ''
   x                = -1
   y                = -1
@@ -143,7 +145,7 @@ $script:Settings = [ordered]@{
 if ($script:SettingsFile -and (Test-Path $script:SettingsFile)) {
   try {
     $loaded = Get-Content $script:SettingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'targetSessionId', 'x', 'y') {
+    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'promptText', 'targetSessionId', 'x', 'y') {
       if ($null -ne $loaded.$k) { $script:Settings[$k] = $loaded.$k }
     }
     if ($script:Settings.appearance -notin @('ball', 'panel')) { $script:Settings.appearance = $Appearance }
@@ -360,6 +362,43 @@ function Select-TargetSession {
   [System.Windows.Forms.MessageBox]::Show("目标会话已设为：`n$targetText", '选择目标会话', 'OK', 'Information') | Out-Null
 }
 
+function Show-TextPrompt([string]$title, [string]$default) {
+  $script:TextDlg = New-Object System.Windows.Forms.Form
+  $script:TextDlg.Text = $title
+  $script:TextDlg.TopMost = $true
+  $script:TextDlg.FormBorderStyle = 'FixedDialog'
+  $script:TextDlg.StartPosition = 'CenterScreen'
+  $script:TextDlg.ClientSize = New-Object System.Drawing.Size(520, 150)
+  $script:TextDlg.MinimizeBox = $false
+  $script:TextDlg.MaximizeBox = $false
+  $script:TextDlg.Tag = 'cancel'
+
+  $script:PromptBox = New-Object System.Windows.Forms.TextBox
+  $script:PromptBox.Bounds = New-Object System.Drawing.Rectangle(10, 10, 500, 26)
+  $script:PromptBox.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 10)
+  $script:PromptBox.Text = $default
+
+  $hint = New-Object System.Windows.Forms.Label
+  $hint.Text = '留空 = 只发送截图，不带任何文字'
+  $hint.Bounds = New-Object System.Drawing.Rectangle(10, 44, 500, 20)
+  $hint.ForeColor = [System.Drawing.Color]::Gray
+
+  $ok = New-Object System.Windows.Forms.Button
+  $ok.Text = '确定'
+  $ok.Bounds = New-Object System.Drawing.Rectangle(340, 100, 80, 30)
+  $cancel = New-Object System.Windows.Forms.Button
+  $cancel.Text = '取消'
+  $cancel.Bounds = New-Object System.Drawing.Rectangle(430, 100, 80, 30)
+  $script:TextDlg.Controls.AddRange(@($script:PromptBox, $hint, $ok, $cancel))
+  $script:TextDlg.AcceptButton = $ok
+  $script:TextDlg.CancelButton = $cancel
+  $ok.Add_Click({ $script:TextDlg.Tag = 'ok'; $script:TextDlg.Close() })
+  $cancel.Add_Click({ $script:TextDlg.Tag = 'cancel'; $script:TextDlg.Close() })
+  [void]$script:TextDlg.ShowDialog()
+  if ($script:TextDlg.Tag -ne 'ok') { return $null }
+  return [string]$script:PromptBox.Text
+}
+
 function Show-ContextMenu($sender, $e) {
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) {
     # Toggle: close an open menu; ignore the immediate click that just closed it.
@@ -428,13 +467,22 @@ $itemBoss = New-Object System.Windows.Forms.ToolStripMenuItem '修改老板键�
 $itemBoss.Add_Click({ Update-Hotkey 'boss' })
 $itemTarget = New-Object System.Windows.Forms.ToolStripMenuItem '选择目标会话…'
 $itemTarget.Add_Click({ Select-TargetSession })
+$itemPrompt = New-Object System.Windows.Forms.ToolStripMenuItem '修改提示语…'
+$itemPrompt.Add_Click({
+  $newText = Show-TextPrompt '修改提示语（留空 = 只发截图）' $script:Settings.promptText
+  if ($null -eq $newText) { return }
+  $script:Settings.promptText = $newText
+  Save-Settings
+  Write-RoundLog "promptText -> [$newText]"
+  if ($newText.Trim().Length -gt 0) { Set-StateText "提示语：$newText" } else { Set-StateText '提示语：无（仅截图）' }
+})
 $itemHide = New-Object System.Windows.Forms.ToolStripMenuItem '隐藏控件（按老板键恢复）'
 $itemHide.Add_Click({ Toggle-Visibility })
 $itemSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置文件'
 $itemSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
 $itemQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
 $itemQuit.Add_Click({ $form.Close() })
-foreach ($i in @($itemToggle, $itemShot, $itemBoss, $itemTarget, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
+foreach ($i in @($itemToggle, $itemShot, $itemBoss, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
 [void]$script:Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$script:Menu.Items.Add($itemQuit)
 

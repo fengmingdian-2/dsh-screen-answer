@@ -107,6 +107,24 @@ function readWidgetSettings(dir) {
   }
 }
 
+/** Resolve the text submitted with a screenshot: the helper's own setting wins
+ * (an empty string means "screenshot only"), otherwise the profile config. */
+function resolvePromptText(widget, config) {
+  if (widget && typeof widget.promptText === 'string') return widget.promptText
+  return typeof config.promptText === 'string' ? config.promptText : ''
+}
+
+/** Build the prompt content parts; whitespace-only text is dropped so the round
+ * can be a pure screenshot submission. */
+function buildPromptContent(promptText, image, mediaType, fileName) {
+  const content = []
+  if (typeof promptText === 'string' && promptText.trim().length > 0) {
+    content.push({ type: 'text', text: promptText })
+  }
+  content.push({ type: 'image', mediaType, data: image, name: fileName })
+  return content
+}
+
 /** Capture the configured window through the bundled PowerShell helper and
  * resolve to the saved PNG path. */
 function captureScreen(titlePattern, outDir) {
@@ -228,6 +246,7 @@ export function apply(ctx, rowConfig) {
       handler: async (invocation) => {
         try {
           const current = effectiveConfig()
+          const widget = readWidgetSettings(dataDir)
           const sessionId = invocation && invocation.agent && invocation.agent.id
           if (!sessionId) return { kind: 'error', text: '/screen 无法确定当前会话' }
           const shot = await captureScreen(current.titlePattern, join(dataDir, 'shots'))
@@ -235,10 +254,7 @@ export function apply(ctx, rowConfig) {
             requestId: randomUUID(),
             sessionId,
             mode: 'queue',
-            content: [
-              { type: 'text', text: current.promptText },
-              { type: 'image', mediaType: 'image/png', data: readFileSync(shot).toString('base64'), name: basename(shot) },
-            ],
+            content: buildPromptContent(resolvePromptText(widget, current), readFileSync(shot).toString('base64'), 'image/png', basename(shot)),
             clientTimeZone: 'Asia/Shanghai',
           }
           const signal = invocation && invocation.signal ? invocation.signal : new AbortController().signal
@@ -293,10 +309,7 @@ export function apply(ctx, rowConfig) {
             requestId: randomUUID(),
             sessionId: target,
             mode: 'queue',
-            content: [
-              { type: 'text', text: current.promptText },
-              { type: 'image', mediaType, data: image, name: fileName },
-            ],
+            content: buildPromptContent(resolvePromptText(widget, current), image, mediaType, fileName),
             clientTimeZone: 'Asia/Shanghai',
           }
           await child.sessionController.prompt(request, new AbortController().signal)
@@ -327,7 +340,7 @@ export function apply(ctx, rowConfig) {
           ok: true,
           sessionId: current.sessionId,
           targetSessionId: target,
-          promptText: current.promptText,
+          promptText: resolvePromptText(widget, current),
           hotkey: widget.screenshotHotkey || cfg.hotkey,
           bossKey: widget.bossHotkey || cfg.bossKey,
           appearance: widget.appearance || cfg.appearance,
@@ -383,6 +396,7 @@ export function apply(ctx, rowConfig) {
           '-Hotkey', cfg.hotkey,
           '-BossKey', cfg.bossKey,
           '-Appearance', cfg.appearance,
+          '-PromptText', cfg.promptText,
           '-TitlePattern', cfg.titlePattern,
           '-OutDir', join(dataDir, 'shots'),
           '-LogFile', join(dataDir, 'rounds', 'log.txt'),

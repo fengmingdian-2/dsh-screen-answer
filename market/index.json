@@ -23,12 +23,12 @@
                                        },
                         "versions":  [
                                          {
-                                             "version":  "0.4.4",
-                                             "publishTimestamp":  1796143289,
+                                             "version":  "0.4.5",
+                                             "publishTimestamp":  1796144340,
                                              "source":  {
                                                             "type":  "git",
                                                             "url":  "https://gitee.com/fengmingdian/dsh-screen-answer",
-                                                            "commit":  "3cb531e88220dee52e3031931513c2f2011bfc33"
+                                                            "commit":  "2d25d5635a06975539ab8508d6d8019f97b0577b"
                                                         }
                                          }
                                      ]

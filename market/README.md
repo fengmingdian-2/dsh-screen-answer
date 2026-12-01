@@ -36,10 +36,11 @@ DSH 安装时会执行 `git+<url>.git#<commit>` 拉取仓库，并把仓库里�
    ```
 
 5. **让索引可访问**（二选一）：
-   - 开启该仓库的 **Gitee Pages**（服务目录选 `market` 或根目录），索引 URL 形如
-     `https://<你的用户名>.gitee.io/dsh-screen-answer/index.json`；
+   - 开启该仓库的 **Gitee Pages**（仓库 → 服务 → Gitee Pages → 分支 `master`、保持根目录部署），
+     索引 URL 形如 `https://fengmingdian.gitee.io/dsh-screen-answer/market/index.json`；
    - 或把 `market/index.json` + `market/icons/` 放到任意 https 静态站（对象存储、Cloudflare Pages 等）。
    - 要求：URL 用 `https:`、返回 2xx、不重定向；索引 ≤128 MiB。
+   - ⚠️ 已实测：Gitee 的 `/raw/...` 链接会 **302 跳转**到 CDN，DSH 会拒绝，**不能**直接当索引源。
 
 6. **在 DSH 里装**：设置 → 插件 → 实验性插件 → **自定义插件索引**（打开）→ **发现** →
    **添加索引源** → 填上面的索引 URL → 找到「截图答题控件」→ 安装（确认框里的来源应是

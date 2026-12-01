@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "截图答题控件",
+    "description": "为双窗口工作流提供一个常驻悬浮控件：点一次或按全局热键，用 PrintWindow 截取指定窗口，把截图和一句提示作为真实用户消息投进你指定的会话。控件采用不抢焦点窗口，答题窗口不会失焦。仅 Windows；目标会话 id 在 $DSH_HOME/screen-answer/config.json 里设置。"
+  }
+}

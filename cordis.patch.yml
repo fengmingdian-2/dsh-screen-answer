@@ -1,0 +1,8 @@
+# Bundle layer: insert this plugin's Host row into the profile tree.
+# The user's configuration for the row is intentionally empty; runtime settings
+# (session id, hotkey, prompt text) live in $DSH_HOME/screen-answer/config.json
+# so an upgrade of this package never overwrites them.
+- insert:
+    - id: screen-answer
+      name: 'dsh-screen-answer'
+      config: {}

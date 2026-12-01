@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Screen answer control",
+    "description": "Draws an always-on-top control for a two-window workflow: click it or press the global hotkey and it captures the configured window with PrintWindow, then submits the screenshot plus a short prompt into the Session you choose. The control never takes foreground focus, so the window you are working in is not blurred. Windows only; set the target Session id in $DSH_HOME/screen-answer/config.json."
+  }
+}

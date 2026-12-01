@@ -35,6 +35,7 @@ const MAX_BODY_BYTES = 12 * 1024 * 1024
 const PACKAGE_DIR = dirname(fileURLToPath(import.meta.url))
 const WIDGET_SCRIPT = join(PACKAGE_DIR, 'scripts', 'widget.ps1')
 const CAPTURE_SCRIPT = join(PACKAGE_DIR, 'scripts', 'capture.ps1')
+const PACKAGE_VERSION = (() => { try { return JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')).version } catch { return 'unknown' } })()
 
 /** Slash command that captures one round from the composer. */
 export const COMMAND_NAME = 'screen'
@@ -401,6 +402,7 @@ export function apply(ctx, rowConfig) {
           promptText: resolvePromptText(widget, current),
           hotkey: widget.screenshotHotkey || cfg.hotkey,
           bossKey: widget.bossHotkey || cfg.bossKey,
+          version: PACKAGE_VERSION,
           appearance: widget.appearance || cfg.appearance,
           opacity: widget.opacity ?? cfg.opacity,
           titlePattern: cfg.titlePattern,

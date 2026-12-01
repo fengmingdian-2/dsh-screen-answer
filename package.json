@@ -1,6 +1,6 @@
 {
   "name": "dsh-screen-answer",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "A focus-free on-screen control (floating ball or panel, configurable hotkeys, boss key) that screenshots a window and submits it as a real user prompt into a DSH Session. Windows only.",
   "type": "module",
   "main": "index.js",

@@ -362,8 +362,9 @@ function Select-TargetSession {
 
 function Show-ContextMenu($sender, $e) {
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) {
-    # Toggle: a second right-click closes the menu instead of reopening it.
+    # Toggle: close an open menu; ignore the immediate click that just closed it.
     if ($script:Menu.Visible) { $script:Menu.Close(); return }
+    if (([DateTime]::UtcNow - $script:MenuClosedAt).TotalMilliseconds -lt 350) { return }
     $script:Menu.Show([System.Windows.Forms.Cursor]::Position)
   }
 }
@@ -463,6 +464,8 @@ $script:DragStart = $null
 $script:DragOrigin = $null
 $script:DragMoved = $false
 $script:MenuWasOpen = $false
+$script:MenuClosedAt = [DateTime]::MinValue
+$script:Menu.Add_Closed({ $script:MenuClosedAt = [DateTime]::UtcNow })
 $script:Label.Add_MouseDown({
   param($s, $e)
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
@@ -491,10 +494,11 @@ $script:Label.Add_MouseUp({
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
     $moved = $script:DragMoved
     $menuWasOpen = $script:MenuWasOpen
+    $justClosedMenu = ([DateTime]::UtcNow - $script:MenuClosedAt).TotalMilliseconds -lt 350
     $script:DragStart = $null
     $script:MenuWasOpen = $false
     # A click that dismissed the menu must not start a round.
-    if ($menuWasOpen) { return }
+    if ($menuWasOpen -or $justClosedMenu) { return }
     if (-not $moved) { Invoke-Round }
     else {
       $script:Settings.x = $form.Location.X

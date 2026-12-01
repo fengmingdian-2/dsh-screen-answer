@@ -1,5 +1,7 @@
 # dsh-screen-answer
 
+English | [中文](README.zh.md)
+
 A focus-free on-screen control for a **two-window screenshot-and-answer workflow**:
 keep your work window (a quiz page, a game, a video, anything) in front, click the
 floating control or press a global hotkey, and the current screen of the target

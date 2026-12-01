@@ -1,0 +1,145 @@
+# dsh-screen-answer（截图答题控件）
+
+一个给 **双窗口截图答题/看屏干活** 用的 DSH 插件：左边放着你要看的窗口（答题页、游戏、视频、任意窗口），右边是 DSH 聊天窗。
+点一下常驻控件（或按全局热键），就会用 `PrintWindow` 截取目标窗口，把「截图 + 一句提示」作为**真实用户消息**投进你指定的会话，答案直接出现在另一边。
+
+**控件全程不抢焦点**，所以你正在操作的窗口不会失焦（考试系统的 `blur` 检测不会触发）。
+
+English: [README.md](README.md)
+
+## 功能
+
+- **两种外观**：无标签的悬浮圆球（默认，56×56），或完整面板；右键菜单一键切换。
+- **可改热键**：截图热键、老板键都能在控件右键菜单里改，立即生效，不用重启 DSH。
+- **老板键**：按一下控件瞬间隐藏，再按一下出现（默认 `Ctrl+Alt+H`）。
+- **不抢焦点**：窗口带 `WS_EX_NOACTIVATE`，显示/点击/热键都不会改变前台窗口。
+- **遮挡也能截**：`PrintWindow(PW_RENDERFULLCONTENT)` 截图，别的窗口盖住目标窗口也截得到；不移动鼠标。
+- **一轮一消息**：每次触发 = 一条真实用户消息（`session/prompt`，`queue` 模式）；会话忙时自动排队，不打断当前回合。
+- **无凭证**：插件在 DSH 进程内直接调用 `ctx.sessionController.prompt`，不读 `.credentials.yaml`、不签 cookie。
+
+## 环境要求
+
+- Windows 10 / 11
+- DSH `0.2.2` 或更新，Web profile（`dsh web`）
+- 一个用来接收消息的 DSH 会话（即"工作窗口"）
+
+## 安装
+
+**从 npm（如果已发布）：**
+
+```powershell
+dsh plugin --profile web add dsh-screen-answer
+```
+
+**从 Gitee（git 源，国内推荐）：**
+
+```powershell
+dsh plugin --profile web add "git+https://gitee.com/fengmingdian/dsh-screen-answer.git#<完整 commit SHA>"
+```
+
+**本地目录：** 在 DSH 图形界面 **插件 → 添加插件** 选包目录；或
+
+```powershell
+dsh plugin --profile web add "link:E:\path\to\dsh-screen-answer"
+```
+
+安装后如果插件页提示需要重启，重启 DSH 即可。
+
+## 配置
+
+插件读取 `$DSH_HOME/screen-answer/config.json`（一般是
+`C:\Users\<你>\.dsh\screen-answer\config.json`），激活时读取一次：
+
+```json
+{
+  "sessionId": "session-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "promptText": "截图并回答该屏幕问题",
+  "hotkey": "Ctrl+Alt+S",
+  "bossKey": "Ctrl+Alt+H",
+  "appearance": "ball",
+  "titlePattern": "在线考试|在线练习|答题"
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `sessionId` | 接收消息的会话 id，**必填**。会话 id 见会话 URL 或会话日志文件名。 |
+| `promptText` | 和截图一起发出去的文字。 |
+| `hotkey` | 截图热键，例如 `Ctrl+Alt+S`、`Ctrl+Alt+D`、`F9`。 |
+| `bossKey` | 老板键，隐藏/显示控件，默认 `Ctrl+Alt+H`。 |
+| `appearance` | `ball`（悬浮球）或 `panel`（面板）。 |
+| `titlePattern` | 用 .NET 正则匹配可见窗口标题，取第一个匹配的窗口截图；匹配不到就取最左的非 DSH 浏览器窗口。 |
+
+控件自己的运行时设置（外观、两个热键、位置）保存在
+`$DSH_HOME/screen-answer/widget.json`，右键改完不用改插件配置，重启也保留。
+
+## 使用
+
+- **单击**圆球/面板：截取一轮。
+- **按住左键拖动**：移动控件位置（不动就是单击）。
+- **右键**：菜单
+  - 切换 球 / 面板
+  - 修改截图热键…
+  - 修改老板键…
+  - 隐藏控件（老板键）
+  - 打开设置文件
+  - 退出控件
+- 默认热键：截图 `Ctrl+Alt+S`，老板键 `Ctrl+Alt+H`。
+
+## 工作原理
+
+```
+控件(PowerShell + WinForms)
+  │  右键/热键/单击
+  ├─ PrintWindow 截取目标窗口 → PNG
+  ├─ POST /plugins/dsh-screen-answer/round（带 x-screen-answer-token）
+  ▼
+Host 插件（DSH 进程内）
+  ├─ 校验 token / 拒绝带 Origin 的请求
+  ├─ ctx.sessionController.prompt({ sessionId, mode:'queue', content:[文本, 图片] })
+  ▼
+目标会话：出现一条真实用户消息「截图并回答该屏幕问题」+ 截图 → 模型作答
+```
+
+没有监听、没有轮询：每次触发只是往会话里投一条消息，答完这一轮会话自然空闲，下一次点击再启动下一轮。
+
+## 数据目录
+
+`$DSH_HOME/screen-answer/`：
+
+| 路径 | 内容 |
+|---|---|
+| `config.json` | 插件配置（上面的字段） |
+| `token` | 控件访问本地路由的共享令牌（首次激活自动生成） |
+| `widget.json` | 控件运行时设置（外观、热键、坐标） |
+| `shots/` | 每轮截图 PNG |
+| `rounds/log.txt` | 轮次日志（成功/失败都有） |
+
+## 安全说明
+
+- `round` 路由只绑定 DSH 的 loopback 监听；请求必须带 `token` 里的令牌；
+- 带 `Origin` 头的请求（即浏览器页面发起的跨站请求）一律拒绝；
+- 插件不读取任何 DSH 凭证，也不签发 cookie；
+- 令牌等同于本机局部密码，别外传。
+
+## 常见问题
+
+- **热键没反应**：可能被别的软件占用。右键 → 修改热键换一个（例如 `Ctrl+Alt+D` / `F9`）。
+- **截错窗口**：改 `titlePattern`（或 `config.json` 里的 `titlePattern`），让正则只匹配目标窗口标题；控件会自动排除 DSH 窗口本身。
+- **点了没反应/提示 sessionId**：`config.json` 里没填 `sessionId`，或填的会话 id 不对。
+- **答案延迟**：会话还在上一轮里，消息会排队，等当前回合结束后自动处理。
+- **只能 Windows**：截图和热键依赖 Win32 API。
+
+## 卸载
+
+在 **插件** 里移除，或：
+
+```powershell
+dsh plugin --profile web remove dsh-screen-answer
+```
+
+插件卸载时会自动结束控件进程；`$DSH_HOME/screen-answer/` 里的配置和截图可手动删除。
+
+## 版本 / 许可
+
+MIT。当前版本见 [package.json](package.json)。

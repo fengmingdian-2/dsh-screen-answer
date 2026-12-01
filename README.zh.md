@@ -150,3 +150,15 @@ dsh plugin --profile web remove dsh-screen-answer
 ## 版本 / 许可
 
 MIT。当前版本见 [package.json](package.json)。
+
+
+## 没有安装 Git 的机器怎么装
+
+用 Gitee Release 里的 tgz 文件安装（不需要 git）：
+
+```powershell
+Invoke-WebRequest -Uri "https://gitee.com/fengmingdian/dsh-screen-answer/releases/download/v0.4.4/dsh-screen-answer-0.4.4.tgz" -OutFile "$env:TEMP\sa.tgz"
+dsh plugin --profile web add "file:$env:TEMP\sa.tgz"
+```
+
+更新时先 `dsh plugin --profile web remove dsh-screen-answer` 再按上面装一次，重启 DSH。

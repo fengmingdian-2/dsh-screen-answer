@@ -140,13 +140,16 @@ $script:Settings = [ordered]@{
   promptText       = $PromptText
   targetSessionId  = ''
   opacity          = $null
+  windowTitle      = ''
+  windowRect       = $null
+  windowProcess    = ''
   x                = -1
   y                = -1
 }
 if ($script:SettingsFile -and (Test-Path $script:SettingsFile)) {
   try {
     $loaded = Get-Content $script:SettingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'promptText', 'targetSessionId', 'opacity', 'x', 'y') {
+    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'promptText', 'targetSessionId', 'opacity', 'windowTitle', 'windowRect', 'windowProcess', 'x', 'y') {
       if ($null -ne $loaded.$k) { $script:Settings[$k] = $loaded.$k }
     }
     if ($script:Settings.appearance -notin @('ball', 'panel', 'dot')) { $script:Settings.appearance = $Appearance }
@@ -210,6 +213,94 @@ function Set-StateText([string]$text) {
   if ($script:ToolTip) { $script:ToolTip.SetToolTip($script:Label, $text) }
 }
 
+function Test-RectClose($snapshot, $win, [int]$tolerance = 8) {
+  if (-not $snapshot) { return $false }
+  try {
+    return ([Math]::Abs([int]$snapshot.x - $win.Left) -le $tolerance) -and
+           ([Math]::Abs([int]$snapshot.y - $win.Top) -le $tolerance) -and
+           ([Math]::Abs([int]$snapshot.w - $win.Width) -le $tolerance) -and
+           ([Math]::Abs([int]$snapshot.h - $win.Height) -le $tolerance)
+  } catch { return $false }
+}
+
+function Find-CaptureTarget {
+  $s = $script:Settings
+  $wins = @(Get-VisibleWindows)
+  if ($s.windowTitle) {
+    $hit = $wins | Where-Object { $_.Title -match $s.windowTitle } | Select-Object -First 1
+    if ($hit) { return $hit }
+    if ($s.windowRect) {
+      $hit = $wins | Where-Object {
+        $procOk = $true
+        if ($s.windowProcess) {
+          try { $procOk = ((Get-Process -Id $_.Pid).ProcessName -eq $s.windowProcess) } catch { $procOk = $false }
+        }
+        $procOk -and (Test-RectClose $s.windowRect $_)
+      } | Select-Object -First 1
+      if ($hit) { return $hit }
+    }
+  }
+  return Find-QuizWindow -TitlePattern $TitlePattern
+}
+
+function Capture-TargetShot {
+  param([string]$OutDir, [string]$Label = 'round', [int]$MaxWidth = 1500)
+  Enable-DpiAware
+  if (-not (Test-Path $OutDir)) { New-Item -ItemType Directory -Force $OutDir | Out-Null }
+  $win = Find-CaptureTarget
+  if (-not $win) { throw 'capture window not found' }
+  $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+  $file = Join-Path $OutDir "$Label-$stamp.png"
+  $printed = Capture-WindowPrint -Hwnd $win.Hwnd -Width $win.Width -Height $win.Height -Path $file -MaxWidth $MaxWidth
+  if (Test-IsBlankImage -Path $file) {
+    Capture-Rect -Left $win.Left -Top $win.Top -Width $win.Width -Height $win.Height -Path $file -MaxWidth $MaxWidth | Out-Null
+  }
+  return [pscustomobject]@{
+    path = $file
+    width = $win.Width
+    height = $win.Height
+    windowTitle = $win.Title
+    capturedAt = (Get-Date).ToString('o')
+  }
+}
+
+function Select-CaptureTarget {
+  Enable-DpiAware
+  $wins = @(Get-VisibleWindows | Where-Object { $_.Title -and $_.Width -gt 50 -and $_.Height -gt 50 } | Sort-Object Left)
+  if ($wins.Count -eq 0) { return }
+  $dlg = New-Object System.Windows.Forms.Form
+  $dlg.Text = '选择要截图的窗口'
+  $dlg.TopMost = $true
+  $dlg.StartPosition = 'CenterScreen'
+  $dlg.ClientSize = New-Object System.Drawing.Size(620, 420)
+  $lst = New-Object System.Windows.Forms.ListBox
+  $lst.Bounds = New-Object System.Drawing.Rectangle(10, 10, 600, 350)
+  $lst.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
+  $items = @()
+  foreach ($w in $wins) {
+    $items += $w
+    [void]$lst.Items.Add(("{0}  [{1}x{2}]" -f $w.Title, $w.Width, $w.Height))
+  }
+  $ok = New-Object System.Windows.Forms.Button
+  $ok.Text = '确定'; $ok.Bounds = New-Object System.Drawing.Rectangle(420, 372, 80, 30)
+  $cancel = New-Object System.Windows.Forms.Button
+  $cancel.Text = '取消'; $cancel.Bounds = New-Object System.Drawing.Rectangle(510, 372, 80, 30)
+  $dlg.Controls.AddRange(@($lst, $ok, $cancel))
+  $dlg.AcceptButton = $ok
+  $dlg.Tag = 'cancel'
+  $ok.Add_Click({ $dlg.Tag = 'ok'; $dlg.Close() })
+  $cancel.Add_Click({ $dlg.Close() })
+  $lst.Add_DoubleClick({ $dlg.Tag = 'ok'; $dlg.Close() })
+  [void]$dlg.ShowDialog()
+  if ($dlg.Tag -ne 'ok' -or $lst.SelectedIndex -lt 0) { return }
+  $chosen = $items[$lst.SelectedIndex]
+  $script:Settings.windowTitle = [regex]::Escape($chosen.Title)
+  $script:Settings.windowRect = [pscustomobject]@{ x = $chosen.Left; y = $chosen.Top; w = $chosen.Width; h = $chosen.Height }
+  try { $script:Settings.windowProcess = (Get-Process -Id $chosen.Pid).ProcessName } catch { $script:Settings.windowProcess = '' }
+  Save-Settings
+  Write-RoundLog "capture window -> $($chosen.Title)"
+  Set-StateText "截图窗口：$($chosen.Title)"
+}
 function Invoke-Round {
   if ($script:Busy) { return }
   $script:Busy = $true
@@ -218,7 +309,7 @@ function Invoke-Round {
   try {
     Set-StateText "第 $n 轮：截图中…"
     [System.Windows.Forms.Application]::DoEvents()
-    $shot = Capture-QuizShot -OutDir $script:ShotDir -TitlePattern $TitlePattern -Label ("round-{0:D3}" -f $n)
+    $shot = Capture-TargetShot -OutDir $script:ShotDir -Label ("round-{0:D3}" -f $n)
     $resp = Send-Round -file $shot.path -name (Split-Path -Leaf $shot.path)
     Set-StateText "第 $n 轮已提交 · 答案在右侧"
     Write-RoundLog "round $n ok -> $($shot.path) $resp"
@@ -510,6 +601,10 @@ foreach ($o in @(0.10, 0.20, 0.30, 0.45, 0.60, 0.75, 0.90, 1.0)) {
   $it.Add_Click({ param($s, $e) Set-ControlOpacity ([double]$s.Tag) })
   [void]$itemOpacity.DropDownItems.Add($it)
 }
+$itemCloseMenu = New-Object System.Windows.Forms.ToolStripMenuItem '关闭菜单'
+$itemCloseMenu.Add_Click({ $script:Menu.Close() })
+$itemCaptureWin = New-Object System.Windows.Forms.ToolStripMenuItem '选择截图窗口…'
+$itemCaptureWin.Add_Click({ Select-CaptureTarget })
 $itemShot = New-Object System.Windows.Forms.ToolStripMenuItem '修改截图热键…'
 $itemShot.Add_Click({ Update-Hotkey 'shot' })
 $itemBoss = New-Object System.Windows.Forms.ToolStripMenuItem '修改老板键…'
@@ -531,7 +626,7 @@ $itemSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置�
 $itemSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
 $itemQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
 $itemQuit.Add_Click({ $form.Close() })
-foreach ($i in @($itemAppearance, $itemOpacity, $itemShot, $itemBoss, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
+foreach ($i in @($itemCloseMenu, $itemAppearance, $itemOpacity, $itemCaptureWin, $itemShot, $itemBoss, $itemTarget, $itemPrompt, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
 [void]$script:Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$script:Menu.Items.Add($itemQuit)
 
@@ -550,6 +645,12 @@ $trayQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
 $trayQuit.Add_Click({ $form.Close() })
 [void]$trayMenu.Items.Add($trayShow)
 [void]$trayMenu.Items.Add($trayHide)
+$trayPickWin = New-Object System.Windows.Forms.ToolStripMenuItem '选择截图窗口…'
+$trayPickWin.Add_Click({ Select-CaptureTarget })
+[void]$trayMenu.Items.Add($trayPickWin)
+$trayPickSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置文件'
+$trayPickSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
+[void]$trayMenu.Items.Add($trayPickSettings)
 [void]$trayMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$trayMenu.Items.Add($trayQuit)
 $script:Tray.ContextMenuStrip = $trayMenu

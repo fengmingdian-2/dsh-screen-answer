@@ -91,10 +91,9 @@ The shared token is created on first activation in
   even when another window covers it, and the mouse and focus are untouched.
 - One trigger = one round: the plugin calls `ctx.sessionController.prompt` with
   mode `queue`, so a busy Session queues the round instead of interrupting it.
-- `/screen` slash command: type `/screen` in the composer and press Enter to
-  capture one round and deliver it to the **current** Session, without touching
-  the floating control. This is the easiest path when you work in several
-  windows, because the delivery follows the window you typed in.
+- Composer commands: `/screen` **summons (shows) the floating control** without
+  sending anything; `/shot` captures one round and delivers it to the **current**
+  Session.
 - Prompt text is editable: right-click → **修改提示语…** sets the sentence sent
   with the screenshot; **leave it empty to send the screenshot with no text**.
   The profile config's `promptText` also works as a default; the control's own

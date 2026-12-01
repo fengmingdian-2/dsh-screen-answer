@@ -239,16 +239,74 @@ export function apply(ctx, rowConfig) {
     const cleanups = []
     let helper = null
 
-    // ── /screen command: one round straight from the composer. ───────────────
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+    /** Spawn the floating helper; returns the child process. */
+    const startHelper = () => {
+      const origin = child.webServer.getOrigin()
+      const proc = spawn('powershell.exe', [
+        '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass',
+        '-File', WIDGET_SCRIPT,
+        '-Url', origin + ROUND_ROUTE,
+        '-SessionsUrl', origin + SESSIONS_ROUTE,
+        '-Token', token,
+        '-Hotkey', cfg.hotkey,
+        '-BossKey', cfg.bossKey,
+        '-Appearance', cfg.appearance,
+        '-PromptText', cfg.promptText,
+        '-TitlePattern', cfg.titlePattern,
+        '-OutDir', join(dataDir, 'shots'),
+        '-LogFile', join(dataDir, 'rounds', 'log.txt'),
+        '-SettingsFile', join(dataDir, 'widget.json'),
+      ], { windowsHide: true, stdio: 'ignore' })
+      proc.on('error', (error) => log(`helper spawn failed: ${String((error && error.message) || error)}`))
+      proc.on('exit', (code) => {
+        log(`helper exited with ${code}`)
+        if (helper === proc) helper = null
+      })
+      log(`helper started (pid ${proc.pid}) -> ${origin + ROUND_ROUTE}`)
+      return proc
+    }
+
+    /** Kill the current helper and start a fresh one (this is how /screen
+     * "summons" the floating control: a new helper always starts visible at its
+     * saved position with the saved appearance). */
+    const respawnHelper = async () => {
+      if (process.platform !== 'win32') throw new Error('截图答题控件仅支持 Windows')
+      if (helper) {
+        stopHelper(helper)
+        helper = null
+        await sleep(250)
+      }
+      helper = startHelper()
+      return helper
+    }
+
+    // ── /screen command: summon (show) the floating control. ─────────────────
     disposers.push(child.commands.register({
       name: COMMAND_NAME,
-      description: '截图并回答：截取目标窗口，把截图投递到当前会话并开始一轮',
+      description: '调出截图答题小球：显示/重新拉起悬浮控件（不直接发送）',
+      handler: async () => {
+        try {
+          await respawnHelper()
+          return { kind: 'success', text: '已调出截图答题小球，点小球或按 Ctrl+Alt+S 开始一轮' }
+        } catch (error) {
+          log(`/screen failed: ${String((error && error.message) || error)}`)
+          return { kind: 'error', text: String((error && error.message) || error) }
+        }
+      },
+    }))
+
+    // ── /shot command: one immediate screenshot round. ──────────────────────
+    disposers.push(child.commands.register({
+      name: 'shot',
+      description: '立即截图：截取目标窗口，把截图投递到当前会话并开始一轮',
       handler: async (invocation) => {
         try {
           const current = effectiveConfig()
           const widget = readWidgetSettings(dataDir)
           const sessionId = invocation && invocation.agent && invocation.agent.id
-          if (!sessionId) return { kind: 'error', text: '/screen 无法确定当前会话' }
+          if (!sessionId) return { kind: 'error', text: '/shot 无法确定当前会话' }
           const shot = await captureScreen(current.titlePattern, join(dataDir, 'shots'))
           const request = {
             requestId: randomUUID(),
@@ -259,10 +317,10 @@ export function apply(ctx, rowConfig) {
           }
           const signal = invocation && invocation.signal ? invocation.signal : new AbortController().signal
           await child.sessionController.prompt(request, signal)
-          log(`/screen submitted to ${sessionId}`)
+          log(`/shot submitted to ${sessionId}`)
           return { kind: 'success', text: `已截图并投递到当前会话（${basename(shot)}）` }
         } catch (error) {
-          log(`/screen failed: ${String((error && error.message) || error)}`)
+          log(`/shot failed: ${String((error && error.message) || error)}`)
           return { kind: 'error', text: String((error && error.message) || error) }
         }
       },
@@ -386,26 +444,8 @@ export function apply(ctx, rowConfig) {
     // ── Spawn the floating helper once the host is serving. ──────────────────
     if (process.platform === 'win32') {
       try {
-        const origin = child.webServer.getOrigin()
-        helper = spawn('powershell.exe', [
-          '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass',
-          '-File', WIDGET_SCRIPT,
-          '-Url', origin + ROUND_ROUTE,
-          '-SessionsUrl', origin + SESSIONS_ROUTE,
-          '-Token', token,
-          '-Hotkey', cfg.hotkey,
-          '-BossKey', cfg.bossKey,
-          '-Appearance', cfg.appearance,
-          '-PromptText', cfg.promptText,
-          '-TitlePattern', cfg.titlePattern,
-          '-OutDir', join(dataDir, 'shots'),
-          '-LogFile', join(dataDir, 'rounds', 'log.txt'),
-          '-SettingsFile', join(dataDir, 'widget.json'),
-        ], { windowsHide: true, stdio: 'ignore' })
-        helper.on('error', (error) => log(`helper spawn failed: ${String((error && error.message) || error)}`))
-        helper.on('exit', (code) => log(`helper exited with ${code}`))
+        helper = startHelper()
         cleanups.push(() => stopHelper(helper))
-        log(`helper started (pid ${helper.pid}) -> ${origin + ROUND_ROUTE}`)
       } catch (error) {
         log(`helper unavailable: ${String((error && error.message) || error)}`)
       }

@@ -636,24 +636,8 @@ $form.Controls.AddRange(@($script:Label, $script:StatusLabel))
 $script:Tray = New-Object System.Windows.Forms.NotifyIcon
 $script:Tray.Icon = [System.Drawing.SystemIcons]::Application
 $script:Tray.Text = 'DSH 截图答题（双击显示控件）'
-$trayMenu = New-Object System.Windows.Forms.ContextMenuStrip
-$trayShow = New-Object System.Windows.Forms.ToolStripMenuItem '显示控件'
-$trayShow.Add_Click({ $form.Visible = $true })
-$trayHide = New-Object System.Windows.Forms.ToolStripMenuItem '隐藏控件'
-$trayHide.Add_Click({ $form.Visible = $false })
-$trayQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
-$trayQuit.Add_Click({ $form.Close() })
-[void]$trayMenu.Items.Add($trayShow)
-[void]$trayMenu.Items.Add($trayHide)
-$trayPickWin = New-Object System.Windows.Forms.ToolStripMenuItem '选择截图窗口…'
-$trayPickWin.Add_Click({ Select-CaptureTarget })
-[void]$trayMenu.Items.Add($trayPickWin)
-$trayPickSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置文件'
-$trayPickSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
-[void]$trayMenu.Items.Add($trayPickSettings)
-[void]$trayMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-[void]$trayMenu.Items.Add($trayQuit)
-$script:Tray.ContextMenuStrip = $trayMenu
+# 托盘右键使用与控件右键完全相同的菜单（同一份菜单对象）
+$script:Tray.ContextMenuStrip = $script:Menu
 $script:Tray.Add_DoubleClick({ $form.Visible = $true })
 $script:Tray.Visible = $true
 

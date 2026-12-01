@@ -266,6 +266,11 @@ function Toggle-Appearance {
 
 function Toggle-Visibility {
   $form.Visible = -not $form.Visible
+  if (-not $form.Visible -and $script:Tray) {
+    try {
+      $script:Tray.ShowBalloonTip(1500, '控件已隐藏', "按 $($script:Settings.bossHotkey) 恢复，或右键托盘图标", 'Info')
+    } catch { }
+  }
   Write-RoundLog "visible -> $($form.Visible)"
 }
 
@@ -357,6 +362,8 @@ function Select-TargetSession {
 
 function Show-ContextMenu($sender, $e) {
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) {
+    # Toggle: a second right-click closes the menu instead of reopening it.
+    if ($script:Menu.Visible) { $script:Menu.Close(); return }
     $script:Menu.Show([System.Windows.Forms.Cursor]::Position)
   }
 }
@@ -420,7 +427,7 @@ $itemBoss = New-Object System.Windows.Forms.ToolStripMenuItem '修改老板键�
 $itemBoss.Add_Click({ Update-Hotkey 'boss' })
 $itemTarget = New-Object System.Windows.Forms.ToolStripMenuItem '选择目标会话…'
 $itemTarget.Add_Click({ Select-TargetSession })
-$itemHide = New-Object System.Windows.Forms.ToolStripMenuItem '隐藏控件（老板键）'
+$itemHide = New-Object System.Windows.Forms.ToolStripMenuItem '隐藏控件（按老板键恢复）'
 $itemHide.Add_Click({ Toggle-Visibility })
 $itemSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置文件'
 $itemSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
@@ -432,13 +439,35 @@ foreach ($i in @($itemToggle, $itemShot, $itemBoss, $itemTarget, $itemHide, $ite
 
 $form.Controls.AddRange(@($script:Label, $script:StatusLabel))
 
+# Tray icon: the boss key can hide the ball; this is the always-findable way back.
+$script:Tray = New-Object System.Windows.Forms.NotifyIcon
+$script:Tray.Icon = [System.Drawing.SystemIcons]::Application
+$script:Tray.Text = 'DSH 截图答题（双击显示控件）'
+$trayMenu = New-Object System.Windows.Forms.ContextMenuStrip
+$trayShow = New-Object System.Windows.Forms.ToolStripMenuItem '显示控件'
+$trayShow.Add_Click({ $form.Visible = $true })
+$trayHide = New-Object System.Windows.Forms.ToolStripMenuItem '隐藏控件'
+$trayHide.Add_Click({ $form.Visible = $false })
+$trayQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
+$trayQuit.Add_Click({ $form.Close() })
+[void]$trayMenu.Items.Add($trayShow)
+[void]$trayMenu.Items.Add($trayHide)
+[void]$trayMenu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
+[void]$trayMenu.Items.Add($trayQuit)
+$script:Tray.ContextMenuStrip = $trayMenu
+$script:Tray.Add_DoubleClick({ $form.Visible = $true })
+$script:Tray.Visible = $true
+
 # click vs drag
 $script:DragStart = $null
 $script:DragOrigin = $null
 $script:DragMoved = $false
+$script:MenuWasOpen = $false
 $script:Label.Add_MouseDown({
   param($s, $e)
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+    $script:MenuWasOpen = $script:Menu.Visible
+    if ($script:Menu.Visible) { $script:Menu.Close() }
     $script:DragStart = [System.Windows.Forms.Cursor]::Position
     $script:DragOrigin = $form.Location
     $script:DragMoved = $false
@@ -461,7 +490,11 @@ $script:Label.Add_MouseUp({
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) { Show-ContextMenu $s $e; return }
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
     $moved = $script:DragMoved
+    $menuWasOpen = $script:MenuWasOpen
     $script:DragStart = $null
+    $script:MenuWasOpen = $false
+    # A click that dismissed the menu must not start a round.
+    if ($menuWasOpen) { return }
     if (-not $moved) { Invoke-Round }
     else {
       $script:Settings.x = $form.Location.X
@@ -486,6 +519,7 @@ $form.Add_FormClosed({
   $script:Settings.x = $form.Location.X
   $script:Settings.y = $form.Location.Y
   Save-Settings
+  try { $script:Tray.Visible = $false; $script:Tray.Dispose() } catch { }
   Write-RoundLog 'helper closed'
 })
 

@@ -15,6 +15,7 @@ English: [README.md](README.md)
 - **不抢焦点**：窗口带 `WS_EX_NOACTIVATE`，显示/点击/热键都不会改变前台窗口。
 - **遮挡也能截**：`PrintWindow(PW_RENDERFULLCONTENT)` 截图，别的窗口盖住目标窗口也截得到；不移动鼠标。
 - **一轮一消息**：每次触发 = 一条真实用户消息（`session/prompt`，`queue` 模式）；会话忙时自动排队，不打断当前回合。
+- **输入框命令 `/screen`**：在当前窗口的输入框直接输入 `/screen` 回车 = 截取一轮并投递到**当前这个会话**（不用碰控件，多窗口场景最省事）。
 - **无凭证**：插件在 DSH 进程内直接调用 `ctx.sessionController.prompt`，不读 `.credentials.yaml`、不签 cookie。
 
 ## 环境要求

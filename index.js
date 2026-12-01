@@ -8,11 +8,11 @@
  * every trigger simply starts one new turn, exactly like typing in the composer.
  */
 
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** Cordis plugin name; also the browser-half module key. */
@@ -34,6 +34,10 @@ const MAX_BODY_BYTES = 12 * 1024 * 1024
 
 const PACKAGE_DIR = dirname(fileURLToPath(import.meta.url))
 const WIDGET_SCRIPT = join(PACKAGE_DIR, 'scripts', 'widget.ps1')
+const CAPTURE_SCRIPT = join(PACKAGE_DIR, 'scripts', 'capture.ps1')
+
+/** Slash command that captures one round from the composer. */
+export const COMMAND_NAME = 'screen'
 
 const DEFAULTS = {
   /** Target Session id; required for a trigger to submit a prompt. */
@@ -101,6 +105,32 @@ function readWidgetSettings(dir) {
   } catch {
     return {}
   }
+}
+
+/** Capture the configured window through the bundled PowerShell helper and
+ * resolve to the saved PNG path. */
+function captureScreen(titlePattern, outDir) {
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass',
+      '-File', CAPTURE_SCRIPT,
+      '-TitlePattern', titlePattern,
+      '-OutDir', outDir,
+    ], { windowsHide: true, timeout: 30000 }, (error, stdout, stderr) => {
+      if (error) {
+        const detail = String(stderr || error.message || '').trim().slice(0, 300)
+        reject(new Error(detail || 'capture failed'))
+        return
+      }
+      const lines = String(stdout).split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)
+      const file = lines[lines.length - 1]
+      if (!file || !existsSync(file)) {
+        reject(new Error('capture produced no file'))
+        return
+      }
+      resolve(file)
+    })
+  })
 }
 
 /** Read one JSON request body with a hard size cap. */
@@ -186,10 +216,41 @@ export function apply(ctx, rowConfig) {
   mkdirSync(join(dataDir, 'shots'), { recursive: true })
   mkdirSync(join(dataDir, 'rounds'), { recursive: true })
 
-  ctx.inject(['webServer', 'sessionController'], (child) => {
+  ctx.inject(['webServer', 'sessionController', 'commands'], (child) => {
     const disposers = []
     const cleanups = []
     let helper = null
+
+    // ── /screen command: one round straight from the composer. ───────────────
+    disposers.push(child.commands.register({
+      name: COMMAND_NAME,
+      description: '截图并回答：截取目标窗口，把截图投递到当前会话并开始一轮',
+      handler: async (invocation) => {
+        try {
+          const current = effectiveConfig()
+          const sessionId = invocation && invocation.agent && invocation.agent.id
+          if (!sessionId) return { kind: 'error', text: '/screen 无法确定当前会话' }
+          const shot = await captureScreen(current.titlePattern, join(dataDir, 'shots'))
+          const request = {
+            requestId: randomUUID(),
+            sessionId,
+            mode: 'queue',
+            content: [
+              { type: 'text', text: current.promptText },
+              { type: 'image', mediaType: 'image/png', data: readFileSync(shot).toString('base64'), name: basename(shot) },
+            ],
+            clientTimeZone: 'Asia/Shanghai',
+          }
+          const signal = invocation && invocation.signal ? invocation.signal : new AbortController().signal
+          await child.sessionController.prompt(request, signal)
+          log(`/screen submitted to ${sessionId}`)
+          return { kind: 'success', text: `已截图并投递到当前会话（${basename(shot)}）` }
+        } catch (error) {
+          log(`/screen failed: ${String((error && error.message) || error)}`)
+          return { kind: 'error', text: String((error && error.message) || error) }
+        }
+      },
+    }))
 
     // ── Round route: one captured PNG in, one real user prompt out. ──────────
     disposers.push(child.webServer.register({

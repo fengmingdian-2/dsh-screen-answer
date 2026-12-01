@@ -81,6 +81,7 @@ dsh plugin --profile web add "link:E:\path\to\dsh-screen-answer"
   - 切换 球 / 面板
   - 修改截图热键…
   - 修改老板键…
+  - 选择目标会话…（列出最近会话，截图结果投递到选中的那个，适合多窗口/新会话）
   - 隐藏控件（老板键）
   - 打开设置文件
   - 退出控件

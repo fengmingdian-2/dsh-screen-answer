@@ -68,6 +68,7 @@ Right-click the ball/panel:
 - **切换 球 / 面板** — switch between the compact ball and the full panel
 - **修改截图热键…** — rebind the screenshot hotkey (applies immediately)
 - **修改老板键…** — rebind the hide/show hotkey
+- **选择目标会话…** — list recent sessions and route this control's rounds to the one you pick (use this when you open a new window/session)
 - **隐藏控件（老板键）** — hide the control (press the boss key to bring it back)
 - **打开设置文件** — open `widget.json` in Notepad
 - **退出控件** — stop the helper

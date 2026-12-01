@@ -26,6 +26,8 @@ export const inject = []
 export const ROUND_ROUTE = '/plugins/dsh-screen-answer/round'
 /** Read-only diagnostics for the installed control. */
 export const STATUS_ROUTE = '/plugins/dsh-screen-answer/status'
+/** Recent sessions, for the helper's target-session picker. */
+export const SESSIONS_ROUTE = '/plugins/dsh-screen-answer/sessions'
 
 /** Body cap: a 1500px-wide PNG base64 fits comfortably under this. */
 const MAX_BODY_BYTES = 12 * 1024 * 1024
@@ -210,7 +212,11 @@ export function apply(ctx, rowConfig) {
             return
           }
           const current = effectiveConfig()
-          if (!current.sessionId) {
+          const widget = readWidgetSettings(dataDir)
+          const target = typeof widget.targetSessionId === 'string' && widget.targetSessionId.length > 0
+            ? widget.targetSessionId
+            : current.sessionId
+          if (!target) {
             reply(res, 400, { ok: false, error: 'sessionId is not configured' })
             return
           }
@@ -224,7 +230,7 @@ export function apply(ctx, rowConfig) {
           const fileName = typeof body.name === 'string' && body.name.length > 0 ? body.name : 'screen.png'
           const request = {
             requestId: randomUUID(),
-            sessionId: current.sessionId,
+            sessionId: target,
             mode: 'queue',
             content: [
               { type: 'text', text: current.promptText },
@@ -233,8 +239,8 @@ export function apply(ctx, rowConfig) {
             clientTimeZone: 'Asia/Shanghai',
           }
           await child.sessionController.prompt(request, new AbortController().signal)
-          log(`round submitted to ${current.sessionId}`)
-          reply(res, 200, { ok: true, accepted: true })
+          log(`round submitted to ${target}`)
+          reply(res, 200, { ok: true, accepted: true, sessionId: target })
         } catch (error) {
           log(`round failed: ${String((error && error.message) || error)}`)
           reply(res, 409, { ok: false, error: String((error && error.message) || error) })
@@ -253,9 +259,13 @@ export function apply(ctx, rowConfig) {
         }
         const current = effectiveConfig()
         const widget = readWidgetSettings(dataDir)
+        const target = typeof widget.targetSessionId === 'string' && widget.targetSessionId.length > 0
+          ? widget.targetSessionId
+          : current.sessionId
         reply(res, 200, {
           ok: true,
           sessionId: current.sessionId,
+          targetSessionId: target,
           promptText: current.promptText,
           hotkey: widget.screenshotHotkey || cfg.hotkey,
           bossKey: widget.bossHotkey || cfg.bossKey,
@@ -267,6 +277,38 @@ export function apply(ctx, rowConfig) {
       },
     }))
 
+    // ── Recent sessions route: feeds the helper's target-session picker. ─────
+    disposers.push(child.webServer.register({
+      kind: 'exact',
+      path: SESSIONS_ROUTE,
+      handler: async (req, res) => {
+        try {
+          if (typeof req.headers.origin === 'string' && req.headers.origin.length > 0) {
+            reply(res, 403, { ok: false, error: 'cross-site request rejected' })
+            return
+          }
+          if (req.headers['x-screen-answer-token'] !== token) {
+            reply(res, 403, { ok: false, error: 'invalid token' })
+            return
+          }
+          const value = await child.sessionController.list({}, new AbortController().signal)
+          const items = (value && Array.isArray(value.items) ? value.items : [])
+            .filter((item) => item.origin !== 'subagent' && item.parentSessionId === undefined)
+            .map((item) => ({
+              sessionId: item.sessionId,
+              title: (item.projections && item.projections.values && item.projections.values.title) || '',
+              updatedAt: item.updatedAt || 0,
+              running: item.running === true,
+            }))
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .slice(0, 15)
+          reply(res, 200, { ok: true, items })
+        } catch (error) {
+          reply(res, 500, { ok: false, error: String((error && error.message) || error) })
+        }
+      },
+    }))
+
     // ── Spawn the floating helper once the host is serving. ──────────────────
     if (process.platform === 'win32') {
       try {
@@ -275,6 +317,7 @@ export function apply(ctx, rowConfig) {
           '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass',
           '-File', WIDGET_SCRIPT,
           '-Url', origin + ROUND_ROUTE,
+          '-SessionsUrl', origin + SESSIONS_ROUTE,
           '-Token', token,
           '-Hotkey', cfg.hotkey,
           '-BossKey', cfg.bossKey,

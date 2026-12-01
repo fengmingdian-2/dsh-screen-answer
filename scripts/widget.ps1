@@ -16,6 +16,7 @@
 param(
   [Parameter(Mandatory = $true)][string]$Url,
   [Parameter(Mandatory = $true)][string]$Token,
+  [string]$SessionsUrl = '',
   [string]$Hotkey = 'Ctrl+Alt+S',
   [string]$BossKey = 'Ctrl+Alt+H',
   [string]$TitlePattern = '在线考试|在线练习|答题',
@@ -118,6 +119,7 @@ namespace ScreenAnswer {
 
 $script:Url = $Url
 $script:Token = $Token
+$script:SessionsUrl = $SessionsUrl
 $script:ShotDir = if ($OutDir) { $OutDir } else { Join-Path $env:TEMP 'dsh-screen-answer-shots' }
 $script:LogFile = $LogFile
 $script:SettingsFile = $SettingsFile
@@ -134,13 +136,14 @@ $script:Settings = [ordered]@{
   appearance       = $Appearance
   screenshotHotkey = $Hotkey
   bossHotkey       = $BossKey
+  targetSessionId  = ''
   x                = -1
   y                = -1
 }
 if ($script:SettingsFile -and (Test-Path $script:SettingsFile)) {
   try {
     $loaded = Get-Content $script:SettingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'x', 'y') {
+    foreach ($k in 'appearance', 'screenshotHotkey', 'bossHotkey', 'targetSessionId', 'x', 'y') {
       if ($null -ne $loaded.$k) { $script:Settings[$k] = $loaded.$k }
     }
     if ($script:Settings.appearance -notin @('ball', 'panel')) { $script:Settings.appearance = $Appearance }
@@ -294,6 +297,64 @@ function Update-Hotkey([string]$kind) {
   Write-RoundLog "hotkey $kind -> $input"
 }
 
+function Get-RecentSessions {
+  if (-not $script:SessionsUrl) { return @() }
+  $req = [System.Net.HttpWebRequest]::Create($script:SessionsUrl)
+  $req.Method = 'GET'
+  $req.Accept = 'application/json'
+  $req.Headers.Add('x-screen-answer-token', $script:Token)
+  $req.Timeout = 15000
+  $res = $req.GetResponse()
+  $reader = New-Object System.IO.StreamReader($res.GetResponseStream(), [System.Text.Encoding]::UTF8)
+  $text = $reader.ReadToEnd(); $reader.Dispose(); $res.Dispose()
+  $json = $text | ConvertFrom-Json
+  if ($json.ok) { return @($json.items) }
+  return @()
+}
+
+function Select-TargetSession {
+  try { $items = @(Get-RecentSessions) } catch {
+    [System.Windows.Forms.MessageBox]::Show("获取会话列表失败：$($_.Exception.Message)", '选择目标会话', 'OK', 'Warning') | Out-Null
+    return
+  }
+  $dlg = New-Object System.Windows.Forms.Form
+  $dlg.Text = '选择目标会话（截图结果投递到哪个会话）'
+  $dlg.TopMost = $true
+  $dlg.StartPosition = 'CenterScreen'
+  $dlg.ClientSize = New-Object System.Drawing.Size(560, 350)
+  $dlg.MinimizeBox = $false
+  $dlg.MaximizeBox = $false
+
+  $lb = New-Object System.Windows.Forms.ListBox
+  $lb.Bounds = New-Object System.Drawing.Rectangle(10, 10, 540, 280)
+  $lb.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
+  [void]$lb.Items.Add('（默认）跟随 config.json 里的 sessionId')
+  foreach ($it in $items) {
+    $title = if ($it.title) { $it.title } else { '(无标题)' }
+    [void]$lb.Items.Add("$title  |  $($it.sessionId)")
+  }
+  $lb.SelectedIndex = 0
+
+  $ok = New-Object System.Windows.Forms.Button
+  $ok.Text = '确定'; $ok.Bounds = New-Object System.Drawing.Rectangle(370, 300, 84, 32)
+  $cancel = New-Object System.Windows.Forms.Button
+  $cancel.Text = '取消'; $cancel.Bounds = New-Object System.Drawing.Rectangle(464, 300, 84, 32)
+  $dlg.Controls.AddRange(@($lb, $ok, $cancel))
+  $dlg.AcceptButton = $ok
+  $dlg.CancelButton = $cancel
+  $ok.Add_Click({ $dlg.Tag = 'ok'; $dlg.Close() })
+  $cancel.Add_Click({ $dlg.Tag = 'cancel'; $dlg.Close() })
+  [void]$dlg.ShowDialog()
+  if ($dlg.Tag -ne 'ok') { return }
+  $idx = $lb.SelectedIndex
+  if ($idx -le 0) { $script:Settings.targetSessionId = '' }
+  else { $script:Settings.targetSessionId = [string]$items[$idx - 1].sessionId }
+  Save-Settings
+  Write-RoundLog "target session -> $($script:Settings.targetSessionId)"
+  $targetText = if ($script:Settings.targetSessionId) { $script:Settings.targetSessionId } else { '（config.json 默认）' }
+  [System.Windows.Forms.MessageBox]::Show("目标会话已设为：`n$targetText", '选择目标会话', 'OK', 'Information') | Out-Null
+}
+
 function Show-ContextMenu($sender, $e) {
   if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) {
     $script:Menu.Show([System.Windows.Forms.Cursor]::Position)
@@ -357,13 +418,15 @@ $itemShot = New-Object System.Windows.Forms.ToolStripMenuItem '修改截图热�
 $itemShot.Add_Click({ Update-Hotkey 'shot' })
 $itemBoss = New-Object System.Windows.Forms.ToolStripMenuItem '修改老板键…'
 $itemBoss.Add_Click({ Update-Hotkey 'boss' })
+$itemTarget = New-Object System.Windows.Forms.ToolStripMenuItem '选择目标会话…'
+$itemTarget.Add_Click({ Select-TargetSession })
 $itemHide = New-Object System.Windows.Forms.ToolStripMenuItem '隐藏控件（老板键）'
 $itemHide.Add_Click({ Toggle-Visibility })
 $itemSettings = New-Object System.Windows.Forms.ToolStripMenuItem '打开设置文件'
 $itemSettings.Add_Click({ if ($script:SettingsFile) { Start-Process notepad.exe $script:SettingsFile } })
 $itemQuit = New-Object System.Windows.Forms.ToolStripMenuItem '退出控件'
 $itemQuit.Add_Click({ $form.Close() })
-foreach ($i in @($itemToggle, $itemShot, $itemBoss, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
+foreach ($i in @($itemToggle, $itemShot, $itemBoss, $itemTarget, $itemHide, $itemSettings)) { [void]$script:Menu.Items.Add($i) }
 [void]$script:Menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$script:Menu.Items.Add($itemQuit)
 

@@ -395,12 +395,8 @@ function Toggle-Appearance {
 }
 
 function Toggle-Visibility {
+  # 静默切换：不弹系统气泡提示
   $form.Visible = -not $form.Visible
-  if (-not $form.Visible -and $script:Tray) {
-    try {
-      $script:Tray.ShowBalloonTip(1500, '控件已隐藏', "按 $($script:Settings.bossHotkey) 恢复，或右键托盘图标", 'Info')
-    } catch { }
-  }
   Write-RoundLog "visible -> $($form.Visible)"
 }
 

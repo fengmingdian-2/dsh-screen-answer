@@ -1,48 +1,51 @@
 {
-  "name": "dsh-screen-answer",
-  "version": "0.4.7",
-  "description": "A focus-free on-screen control (floating ball or panel, configurable hotkeys, boss key) that screenshots a window and submits it as a real user prompt into a DSH Session. Windows only.",
-  "type": "module",
-  "main": "index.js",
-  "exports": {
-    ".": "./index.js",
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "index.js",
-    "cordis.patch.yml",
-    "locale/*.json",
-    "icon.svg",
-    "scripts",
-    "README.md",
-    "README.zh.md",
-    "LICENSE"
-  ],
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    }
-  },
-  "engines": {
-    "node": ">=20"
-  },
-  "os": [
-    "win32"
-  ],
-  "keywords": [
-    "dsh",
-    "deepseek-harness",
-    "plugin",
-    "screenshot",
-    "screen-capture",
-    "hotkey",
-    "ocr",
-    "windows"
-  ],
-  "license": "MIT",
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org"
-  }
+    "name":  "dsh-screen-answer",
+    "version":  "0.4.7",
+    "description":  "A focus-free on-screen control (floating ball or panel, configurable hotkeys, boss key) that screenshots a window and submits it as a real user prompt into a DSH Session. Windows only.",
+    "type":  "module",
+    "main":  "index.js",
+    "exports":  {
+                    ".":  "./index.js",
+                    "./locale/*.json":  "./locale/*.json",
+                    "./icon":  "./icon.svg",
+                    "./package.json":  "./package.json"
+                },
+    "files":  [
+                  "index.js",
+                  "cordis.patch.yml",
+                  "locale/*.json",
+                  "icon.svg",
+                  "scripts",
+                  "README.md",
+                  "README.zh.md",
+                  "LICENSE"
+              ],
+    "dsh":  {
+                "bundle":  {
+                               "patch":  "./cordis.patch.yml"
+                           }
+            },
+    "engines":  {
+                    "node":  "\u003e=20"
+                },
+    "os":  [
+               "win32"
+           ],
+    "keywords":  [
+                     "dsh",
+                     "deepseek-harness",
+                     "plugin",
+                     "screenshot",
+                     "screen-capture",
+                     "hotkey",
+                     "ocr",
+                     "windows"
+                 ],
+    "license":  "MIT",
+    "publishConfig":  {
+                          "registry":  "https://registry.npmjs.org"
+                      },
+    "scripts":  {
+                    "prepack":  "node ensure-bom.mjs"
+                }
 }

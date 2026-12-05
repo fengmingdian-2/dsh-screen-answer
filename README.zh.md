@@ -152,6 +152,9 @@ dsh plugin --profile web remove dsh-screen-answer
 MIT。当前版本见 [package.json](package.json)。
 
 
+> **DSH 桌面版**：profile 是 `desktop`（Web/CLI 版是 `web`），安装时把 `--profile web` 换成 `--profile desktop`；
+> 桌面版默认关闭「浏览器访问」，需在 **设置 → 浏览器访问** 打开，否则插件无法通过本机 HTTP 接口工作（403）。
+
 ## 没有安装 Git 的机器怎么装
 
 用 Gitee Release 里的 tgz 文件安装（不需要 git）：

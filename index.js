@@ -335,6 +335,8 @@ export function apply(ctx, rowConfig) {
     disposers.push(child.webServer.register({
       kind: 'exact',
       path: ROUND_ROUTE,
+      // DSH 0.3+ 默认要求浏览器认证；本路由改用插件自己的 x-screen-answer-token 校验。
+      auth: 'anonymous',
       handler: async (req, res) => {
         try {
           if (String(req.method || '').toUpperCase() !== 'POST') {
@@ -389,6 +391,7 @@ export function apply(ctx, rowConfig) {
     disposers.push(child.webServer.register({
       kind: 'exact',
       path: STATUS_ROUTE,
+      auth: 'anonymous',
       handler: (req, res) => {
         if (typeof req.headers.origin === 'string' && req.headers.origin.length > 0) {
           reply(res, 403, { ok: false, error: 'cross-site request rejected' })
@@ -420,6 +423,7 @@ export function apply(ctx, rowConfig) {
     disposers.push(child.webServer.register({
       kind: 'exact',
       path: SESSIONS_ROUTE,
+      auth: 'anonymous',
       handler: async (req, res) => {
         try {
           if (typeof req.headers.origin === 'string' && req.headers.origin.length > 0) {

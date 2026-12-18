@@ -239,6 +239,8 @@ export function apply(ctx, rowConfig) {
     const disposers = []
     const cleanups = []
     let helper = null
+    // 手动调出的 helper 也要在插件卸载时被清理
+    cleanups.push(() => { if (helper) stopHelper(helper) })
 
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -452,15 +454,8 @@ export function apply(ctx, rowConfig) {
       },
     }))
 
-    // ── Spawn the floating helper once the host is serving. ──────────────────
-    if (process.platform === 'win32') {
-      try {
-        helper = startHelper()
-        cleanups.push(() => stopHelper(helper))
-      } catch (error) {
-        log(`helper unavailable: ${String((error && error.message) || error)}`)
-      }
-    } else {
+    // 不自动启动桌面控件：需要时用输入框命令 /screen 手动调出（或 /shot 直接截一轮）。
+    if (process.platform !== 'win32') {
       log('helper is Windows-only; routes are registered but no control is shown')
     }
     mkdirSync(dataDir, { recursive: true })

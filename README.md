@@ -1,119 +1,132 @@
 # dsh-screen-answer
 
-English | [中文](README.zh.md)
+**简体中文** ｜ [English](#english)
 
-A focus-free on-screen control for a **two-window screenshot-and-answer workflow**:
-keep your work window (a quiz page, a game, a video, anything) in front, click the
-floating control or press a global hotkey, and the current screen of the target
-window is submitted to a DSH Session as a real user prompt — screenshot attached —
-so the answer appears in the other window.
+> **DSH 截图控件**：桌面上的悬浮小球（也可以是小点或面板），点一下或按全局热键，就把指定窗口的截图直接投递进 DSH 会话——不激活窗口、不抢焦点。仅 Windows。
 
-## Requirements
+## 功能
 
-- Windows 10/11
-- DSH `0.2.2` or newer, Web profile (`dsh web`). The plugin is host-only; it
-  registers routes on the local Web server and spawns a PowerShell helper.
-- A DSH Session to receive the rounds (the "work window").
+- **三种外观**：小球 / 不起眼小点（14px 半透明）/ 面板，右键一键切换
+- **热键可改**：截图热键默认 `Ctrl+Alt+S`，老板键默认 `Ctrl+Alt+E`（静默隐藏/显示，不弹系统提示），右键菜单里都能改
+- **选择截图窗口**：右键「选择截图窗口…」指定截哪个窗口；记住标题+位置+进程，标题变了也能找回
+- **选择目标会话**：右键「选择目标会话…」列出最近会话，截图投递到选中的会话
+- **不抢焦点**：窗口带 `WS_EX_NOACTIVATE`，点击/热键/截图都不会改变前台窗口，也不会移动鼠标
+- **遮挡也能截**：`PrintWindow(PW_RENDERFULLCONTENT)`，目标窗口被别的窗口盖住也能截到
+- **一轮一条消息**：每次触发 = 一条真实用户消息（`session/prompt`，`queue` 模式）；会话忙时自动排队
+- **提示语可改可留空**：右键「修改提示语…」，留空 = 只发截图
+- **托盘菜单**：右键托盘图标 = 与控件右键完全相同的菜单
+- **斜杠命令**：`/screen` 调出/重新显示小球；`/shot` 立即截取一轮并投递到**当前会话**
+- **从 0.5.0 起不再随 DSH 自动启动**：DSH 启动后桌面上不会自动出现小球，需要时在输入框输入 `/screen` 手动调出
 
-## Install
+## 环境要求
 
-From npm (once published):
+- Windows 10 / 11（使用系统自带的 Windows PowerShell 5.1）
+- DSH 0.2.2 或更新（已验证兼容 DSH 0.3.x）
+- 一个接收消息的 DSH 会话（Web 版或桌面版均可）
+- **DSH 桌面版**：需在 **设置 → 浏览器访问** 中打开（插件依赖本机 HTTP 接口）
 
-```powershell
-dsh plugin --profile web add dsh-screen-answer
-```
+## 安装
 
-From a local directory, either use **Plugins → Add plugin** in the DSH GUI and
-pick the package directory, or:
-
-```powershell
-dsh plugin --profile web add "link:<absolute path to this directory>"
-```
-
-Restart DSH if the Plugins page reports that the change is not live.
-
-## Configure
-
-The plugin reads `$DSH_HOME/screen-answer/config.json` (usually
-`C:\Users\<you>\.dsh\screen-answer\config.json`) on activation. Create it with:
-
-```json
-{
-  "sessionId": "session-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-  "promptText": "截图并回答该屏幕问题",
-  "hotkey": "Ctrl+Alt+S",
-  "bossKey": "Ctrl+Alt+E",
-  "appearance": "ball",
-  "titlePattern": "在线考试|在线练习|答题"
-}
-```
-
-| Field | Meaning |
-|---|---|
-| `sessionId` | Target DSH Session id. Required. The session id is shown in the session URL / session log file name. |
-| `promptText` | Text submitted together with the screenshot. |
-| `hotkey` | Screenshot hotkey, e.g. `Ctrl+Alt+S`, `Ctrl+Alt+D`, `F9`. |
-| `bossKey` | Boss key: instantly hide/show the control, default `Ctrl+Alt+E`. |
-| `appearance` | `ball` (compact floating ball, no title bar) or `panel` (full control). |
-| `titlePattern` | .NET regex matched against visible window titles; the first match is captured. If nothing matches, the leftmost non-DSH Edge window is used. |
-
-The helper persists its own runtime settings (appearance, both hotkeys, position)
-in `$DSH_HOME/screen-answer/widget.json`, so right-click changes survive restarts
-without touching the plugin config.
-
-## Control menu
-
-Right-click the ball/panel:
-
-- **切换 球 / 面板** — switch between the compact ball and the full panel
-- **修改截图热键…** — rebind the screenshot hotkey (applies immediately)
-- **修改老板键…** — rebind the hide/show hotkey
-- **选择目标会话…** — list recent sessions and route this control's rounds to the one you pick (use this when you open a new window/session)
-- **隐藏控件（老板键）** — hide the control (press the boss key to bring it back)
-- **打开设置文件** — open `widget.json` in Notepad
-- **退出控件** — stop the helper
-
-Drag the control with the left mouse button to move it; a click (no drag) takes a
-round.
-
-The shared token is created on first activation in
-`$DSH_HOME/screen-answer/token`; screenshots and the round log live beside it in
-`shots/` and `rounds/log.txt`.
-
-## Behaviour
-
-- The floating form is created with `WS_EX_NOACTIVATE` and
-  `ShowWithoutActivation` — showing or clicking it does **not** take foreground
-  focus, so the window you are working in never receives a `blur`.
-- The global hotkey is registered with `RegisterHotKey`, which is dispatched to
-  the helper without changing the foreground window.
-- Screenshots use `PrintWindow(PW_RENDERFULLCONTENT)`: the window is captured
-  even when another window covers it, and the mouse and focus are untouched.
-- One trigger = one round: the plugin calls `ctx.sessionController.prompt` with
-  mode `queue`, so a busy Session queues the round instead of interrupting it.
-- **Appearance**: right-click → 外观 → ball / **subtle dot** (14px, semi-transparent) / panel; right-click → 透明度 for 10%–100% opacity.
-- Composer commands: `/screen` **summons (shows) the floating control** without
-  sending anything; `/shot` captures one round and delivers it to the **current**
-  Session.
-- Prompt text is editable: right-click → **修改提示语…** sets the sentence sent
-  with the screenshot; **leave it empty to send the screenshot with no text**.
-  The profile config's `promptText` also works as a default; the control's own
-  `widget.json` value wins.
-- No credentials are read and no browser cookie is minted.
-
-## Security
-
-The round route is an unauthenticated-until-token local HTTP route bound to the
-DSH Web server's loopback listener. The helper must present the token stored in
-`$DSH_HOME/screen-answer/token`; requests carrying an `Origin` header (i.e. from
-a browser page) are rejected. Treat the token like a local password.
-
-## Uninstall
-
-Remove the plugin from **Plugins**, or:
+从 npm（推荐）：
 
 ```powershell
-dsh plugin --profile web remove dsh-screen-answer
+dsh plugin --profile web add dsh-screen-answer@0.5.0
 ```
 
-The helper process is terminated when the plugin unloads.
+> 桌面版把 `--profile web` 换成 `--profile desktop`。
+
+从 Gitee 源码（git 源，国内推荐）：
+
+```powershell
+dsh plugin --profile web add "git+https://gitee.com/fengmingdian/dsh-screen-answer.git"
+```
+
+本地目录（DSH 图形界面 **插件 → 添加插件** 选包目录，或）：
+
+```powershell
+dsh plugin --profile web add "link:E:\path\to\dsh-screen-answer"
+```
+
+装完重启 DSH。
+
+## 使用
+
+1. 在 DSH 输入框输入 **`/screen`** 回车 → 桌面出现小球（「已调出截图答题小球」）
+2. 把要截的窗口放好，**点一下小球**（或按 `Ctrl+Alt+S`）→ 截取目标窗口并投递进目标会话
+3. 右键小球 →「**选择目标会话…**」可切换投递到哪个会话
+4. 有人靠近：按 `Ctrl+Alt+E` 静默隐藏小点，再按一次恢复
+5. 关机/重启后再用：再输入一次 `/screen`；或在任意会话输入 `/shot` 直接截一轮
+
+右键菜单：外观 / 透明度（10%~100%）/ 选择截图窗口… / 修改截图热键… / 修改老板键… / 老板键 / 选择目标会话… / 修改提示语… / 隐藏控件 / 打开设置文件 / 退出控件。
+
+## 配置
+
+`%USERPROFILE%\.dsh\screen-answer\config.json`（一般不用手动改，菜单里都能改）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `sessionId` | 默认目标会话 id |
+| `promptText` | 随截图发送的文字；留空 = 只发截图 |
+| `hotkey` | 截图热键，默认 `Ctrl+Alt+S` |
+| `bossKey` | 老板键，默认 `Ctrl+Alt+E` |
+| `appearance` | `ball` / `dot` / `panel` |
+| `titlePattern` | 匹配窗口标题的 .NET 正则；匹配不到取最左的非 DSH 浏览器窗口 |
+
+控件自己的运行时设置（位置、外观、热键、目标窗口、提示语、透明度、目标会话）保存在同目录的 `widget.json`，优先级更高。
+
+## 数据位置
+
+`%USERPROFILE%\.dsh\screen-answer\`
+
+- `config.json` / `widget.json`：配置
+- `token`：本地路由校验用的随机 token
+- `shots\`：截图输出
+- `rounds\log.txt`：运行日志（排查时看这里）
+
+## 兼容与权限
+
+- 仅 Windows 10/11；Windows PowerShell 5.1
+- 只访问 DSH 本机 HTTP 接口，**不访问外部网络**
+- 插件本地路由（`round`/`status`/`sessions`）在 DSH 0.3+ 标注为匿名路由，`round`/`sessions` 由插件自己的 `x-screen-answer-token` 校验 + 拒绝带 `Origin` 的浏览器请求
+- DSH 0.3 兼容修复：子进程 `PSModulePath` 清理、路由 `auth: 'anonymous'`
+
+## 收录 / Listing
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
+
+- awesome-dsh-plugin：已收录（`fengmingdian-2/dsh-screen-answer`）
+- npm：`dsh-screen-answer@0.5.0`
+
+## License
+
+MIT
+
+---
+
+## English
+
+**dsh-screen-answer** — a focus-free on-screen control for DSH on Windows: click the floating ball (or press a global hotkey) and the target window is captured with `PrintWindow` and submitted as a real user prompt into a DSH Session, without activating the window or stealing focus.
+
+- Windows 10/11 only, uses the built-in Windows PowerShell 5.1
+- DSH 0.2.2+ (works with DSH 0.3.x); web profile uses `--profile web`, desktop app uses `--profile desktop` and needs **Settings → Browser access** enabled
+- **Since v0.5.0 the control does not start with DSH automatically**: type `/screen` in the composer to summon it (or `/shot` to capture one round into the current session)
+- Appearance: ball / subtle dot / panel; opacity 10%–100%
+- Hotkeys: screenshot `Ctrl+Alt+S`, boss key `Ctrl+Alt+E` (configurable in the right-click menu)
+- Right-click menu: choose capture window, choose target session, edit prompt text, hide, open config, quit
+- Tray icon right-click shows the same menu
+- Config: `%USERPROFILE%\.dsh\screen-answer\config.json`; runtime settings in `widget.json` beside it
+- No external network access; the plugin's local routes are marked anonymous for DSH 0.3+ and `round`/`sessions` still require the plugin token header
+
+### Install
+
+```powershell
+dsh plugin --profile web add dsh-screen-answer@0.5.0
+```
+
+### Listing
+
+This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and show its plugin information on that site.
+
+### License
+
+MIT

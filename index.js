@@ -245,6 +245,10 @@ export function apply(ctx, rowConfig) {
     /** Spawn the floating helper; returns the child process. */
     const startHelper = () => {
       const origin = child.webServer.getOrigin()
+      // DSH 0.3+ 的启动环境带有 PowerShell 7 的 PSModulePath，Windows PowerShell 5.1
+      // 会因此加载到不兼容模块（Set-ExecutionPolicy 等直接失败）；清掉让 5.1 重建默认路径。
+      const helperEnv = { ...process.env }
+      delete helperEnv.PSModulePath
       const proc = spawn('powershell.exe', [
         '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass',
         '-File', WIDGET_SCRIPT,
@@ -259,7 +263,7 @@ export function apply(ctx, rowConfig) {
         '-OutDir', join(dataDir, 'shots'),
         '-LogFile', join(dataDir, 'rounds', 'log.txt'),
         '-SettingsFile', join(dataDir, 'widget.json'),
-      ], { windowsHide: true, stdio: 'ignore' })
+      ], { windowsHide: true, stdio: 'ignore', env: helperEnv })
       proc.on('error', (error) => log(`helper spawn failed: ${String((error && error.message) || error)}`))
       proc.on('exit', (code) => {
         log(`helper exited with ${code}`)
